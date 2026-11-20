@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from typing import Optional, List, Literal
 from datetime import datetime
 
@@ -24,13 +24,12 @@ class UserLogin(BaseModel):
     password: str
 
 class UserResponse(UserBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     role: UserRole
     is_active: bool
     created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -50,13 +49,12 @@ class ItemCreate(ItemBase):
     pass
 
 class ItemResponse(ItemBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     customer_id: str
     status: str
     submitted_at: datetime
-
-    class Config:
-        from_attributes = True
 
 class HealthResponse(BaseModel):
     status: str

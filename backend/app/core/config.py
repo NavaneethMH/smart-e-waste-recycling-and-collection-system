@@ -1,8 +1,13 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator
 from typing import Optional
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="forbid"
+    )
+
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
     APP_HOST: str = "127.0.0.1"
@@ -28,9 +33,5 @@ class Settings(BaseSettings):
         if not v or len(v.strip()) < 32:
             raise ValueError("SECRET_KEY must be provided and must be at least 32 characters long.")
         return v
-
-    class Config:
-        env_file = ".env"
-        extra = "allow"
 
 settings = Settings()

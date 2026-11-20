@@ -105,14 +105,14 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 ### 15. Tests Executed and Their Actual Results
 - Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
 - Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
-- Backend core tests (`backend/tests/test_backend_core.py`): 4/4 tests passed (live health check, auth security & inactive user rejection, password UTF-8 72-byte max / 8-char min validation, item submission & listing).
+- Backend core tests (`backend/tests/test_backend_core.py`): 4/4 tests passed (in-memory SQLite StaticPool fixture, live health check, auth security & inactive user rejection, duplicate registration 409 rejection, wrong password 401 rejection, invalid token 401 rejection, user item isolation 403 checks, password UTF-8 72-byte max / 8-char min validation).
 - AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed (model tensor shape verification, single image assessment, multi-angle aggregation, confidence check).
 
 ### 16. Files Created, Modified, or Removed
-- Modified: `backend/app/core/config.py` (fail-fast validator requiring non-empty SECRET_KEY >= 32 chars)
-- Modified: `backend/app/schemas/schemas.py` (UserRole literal, removed role from UserCreate, added byte-aware password length validator)
-- Modified: `backend/app/api/v1/endpoints/auth.py` (inactive user rejection, timing-safe dummy hash verification, 401 WWW-Authenticate headers, IntegrityError handling with rollback)
-- Modified: `backend/tests/test_backend_core.py` (added unit tests for inactive user rejection and password byte bounds)
+- Modified: `backend/app/core/security.py` (restricted catch in `decode_access_token` to `JWTError`)
+- Modified: `backend/app/schemas/schemas.py` (replaced inner Config with Pydantic v2 `model_config = ConfigDict(from_attributes=True)`)
+- Modified: `backend/app/core/config.py` (replaced inner Config with `model_config = SettingsConfigDict(extra="forbid")`)
+- Modified: `backend/tests/test_backend_core.py` (switched to in-memory SQLite with StaticPool, fixture-scoped dependency overrides, added negative/authorization and multi-user isolation tests)
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

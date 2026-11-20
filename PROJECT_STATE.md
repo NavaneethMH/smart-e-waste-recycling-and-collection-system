@@ -1,3 +1,4 @@
+
 # Smart E-Waste Recycling and Collection System
 ## Project Memory & State Tracking (`PROJECT_STATE.md`)
 

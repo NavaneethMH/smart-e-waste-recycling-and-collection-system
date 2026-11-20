@@ -35,25 +35,27 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 13. [Project Roadmap](Smart_E_Waste_Recycling_System_Project_Roadmap.md)
 
 ### 4. Current Roadmap Phase
-**Phase 3: AI/ML pipeline**
+**Phase 4: Frontend implementation**
 
 ### 5. Current Task and Its Status
-- **Current Task:** Phase 3 completion, model architecture, training, held-out test evaluation, multi-angle inference pipeline, and tests.
+- **Current Task:** Phase 4 completion, React.js Vite setup, component hierarchy, Leaflet maps, production build verification, and tests.
 - **Status:** Completed.
 
 ### 6. Completed Phases and Tasks
 - [x] Phase 0: Scope confirmation, baseline tooling, repository and state setup.
 - [x] Phase 1: Dataset collection, visible-condition rubric, OpenCV validation utilities, and tests.
 - [x] Phase 2: Database schema (13 tables), FastAPI foundation, JWT auth, item submission API, and tests.
-- [x] Phase 3: PyTorch dual-head classification model (`EWasteClassifier` using ResNet18 backbone) predicting category and visible condition (`ml/models/model.py`).
-- [x] Phase 3: Training pipeline with data augmentation and validation tracking (`ml/train.py`).
-- [x] Phase 3: Evaluation on held-out test split with metrics report (`ml/evaluate.py`).
-- [x] Phase 3: Multi-angle inference pipeline with OpenCV quality validation and confidence-based manual review flagging (`ml/inference.py`).
-- [x] Phase 3: AI/ML test suite executed and verified (`ml/test_pipeline.py`).
+- [x] Phase 3: PyTorch dual-head classification model (`EWasteClassifier` using ResNet18 backbone) predicting category and visible condition (`ml/models/model.py`), training pipeline, held-out evaluation, and multi-angle inference.
+- [x] Phase 4: React.js application initialized with Vite under `frontend/`.
+- [x] Phase 4: Authentication and session management (`AuthModal.jsx`, `api.js` JWT bearer tokens).
+- [x] Phase 4: Customer submission interface with multi-angle capture guidance (`ItemSubmission.jsx`).
+- [x] Phase 4: Submissions dashboard and item status tracking (`Dashboard.jsx`).
+- [x] Phase 4: OpenStreetMap + Leaflet integration for collection hubs and transfer facilities (`CollectionMap.jsx`).
+- [x] Phase 4: Frontend production build verified (`npm run build`).
 
 ### 7. Pending Tasks and Next Roadmap Task
-- [ ] Phase 4: Frontend implementation (React.js + Vite user interface, authentication forms, item multi-angle submission, Leaflet map collection tracking).
-- **Next Roadmap Phase:** Phase 4: Frontend implementation.
+- [ ] Phase 5: End-to-end workflow integration (connecting image uploads directly to the AI inference pipeline, computing provisional valuation based on pricing rules, and handling physical inspection and final offer approval).
+- **Next Roadmap Phase:** Phase 5: End-to-end workflow integration.
 
 ### 8. Approved Architectural & Implementation Decisions
 - **Rule of Record:** Documentation is the single source of truth. All changes require explicit approval.
@@ -105,14 +107,20 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 ### 15. Tests Executed and Their Actual Results
 - Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
 - Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
-- Backend core tests (`backend/tests/test_backend_core.py`): 4/4 tests passed (in-memory SQLite StaticPool fixture, live health check, auth security & inactive user rejection, duplicate registration 409 rejection, wrong password 401 rejection, invalid token 401 rejection, user item isolation 403 checks, password UTF-8 72-byte max / 8-char min validation).
-- AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed (model tensor shape verification, single image assessment, multi-angle aggregation, confidence check).
+- Backend core tests (`backend/tests/test_backend_core.py`): 4/4 tests passed.
+- AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed.
+- Frontend production build (`cd frontend && npm run build`): Passed (2177 modules transformed, production assets compiled in 302ms).
 
 ### 16. Files Created, Modified, or Removed
-- Modified: `backend/app/core/security.py` (restricted catch in `decode_access_token` to `JWTError`)
-- Modified: `backend/app/schemas/schemas.py` (replaced inner Config with Pydantic v2 `model_config = ConfigDict(from_attributes=True)`)
-- Modified: `backend/app/core/config.py` (replaced inner Config with `model_config = SettingsConfigDict(extra="forbid")`)
-- Modified: `backend/tests/test_backend_core.py` (switched to in-memory SQLite with StaticPool, fixture-scoped dependency overrides, added negative/authorization and multi-user isolation tests)
+- Created: `frontend/` (Vite + React single page application)
+- Created: `frontend/src/services/api.js` (REST client with JWT token injection)
+- Created: `frontend/src/components/Navbar.jsx`
+- Created: `frontend/src/components/AuthModal.jsx` (Customer login & registration)
+- Created: `frontend/src/components/ItemSubmission.jsx` (Multi-angle image upload guidance)
+- Created: `frontend/src/components/Dashboard.jsx` (Submission history & status badges)
+- Created: `frontend/src/components/CollectionMap.jsx` (Leaflet & OpenStreetMap network view)
+- Created: `frontend/src/App.jsx`
+- Created: `frontend/src/App.css`
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

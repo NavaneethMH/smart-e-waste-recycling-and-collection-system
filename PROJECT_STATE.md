@@ -35,25 +35,25 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 13. [Project Roadmap](Smart_E_Waste_Recycling_System_Project_Roadmap.md)
 
 ### 4. Current Roadmap Phase
-**Phase 1: Dataset collection and preparation**
+**Phase 2: Database and backend foundation**
 
 ### 5. Current Task and Its Status
-- **Current Task:** Phase 1 completion, dataset specification, manifest validation, and tests.
+- **Current Task:** Phase 2 completion, SQLAlchemy models, FastAPI endpoints, JWT auth, and tests.
 - **Status:** Completed.
 
 ### 6. Completed Phases and Tasks
 - [x] Phase 0: Scope confirmation, baseline tooling, repository and state setup.
-- [x] Phase 1: Supported categories defined (phones, computers, tvs, cables, appliances).
-- [x] Phase 1: Visible-condition rubric formalized (Good, Mild, Damaged).
-- [x] Phase 1: Multi-angle capture protocol documented.
-- [x] Phase 1: Dataset structure established (`ml/data/{train,val,test}/{category}`) with 80 initial images and full anti-leakage grouping.
-- [x] Phase 1: Dataset manifest established (`ml/data/dataset_manifest.csv`).
-- [x] Phase 1: Validation and OpenCV preprocessing utilities implemented (`ml/data_utils.py`).
-- [x] Phase 1: Unit tests executed and verified (`ml/test_dataset.py`).
+- [x] Phase 1: Dataset collection, visible-condition rubric, OpenCV validation utilities, and tests.
+- [x] Phase 2: FastAPI application structure established under `backend/app`.
+- [x] Phase 2: SQLAlchemy database models created for all 13 core entities: `users`, `collector_profiles`, `partners`, `items`, `item_images`, `ai_assessments`, `pricing_rules`, `valuations`, `collection_requests`, `inspections`, `purchases`, `payments`, `handover_records`, `collector_incentives`.
+- [x] Phase 2: JWT authentication and password hashing utilities implemented (`backend/app/core/security.py`).
+- [x] Phase 2: Pydantic schemas established for authentication, user profiles, and e-waste submissions (`backend/app/schemas/schemas.py`).
+- [x] Phase 2: Core API routes implemented (`/health`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/items/`).
+- [x] Phase 2: Test suite executed and verified (`backend/tests/test_backend_core.py`).
 
 ### 7. Pending Tasks and Next Roadmap Task
-- [ ] Phase 2: Database and backend foundation (PostgreSQL schema, SQLAlchemy models, Alembic migrations, FastAPI core setup).
-- **Next Roadmap Phase:** Phase 2: Database and backend foundation.
+- [ ] Phase 3: AI/ML pipeline (PyTorch classification model training/inference pipeline, category & visible condition estimation, confidence-based review flagging).
+- **Next Roadmap Phase:** Phase 3: AI/ML pipeline.
 
 ### 8. Approved Architectural & Implementation Decisions
 - **Rule of Record:** Documentation is the single source of truth. All changes require explicit approval.
@@ -66,7 +66,15 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - Rejection of cloud-only managed services, payment gateways, or blockchain for core prototype.
 
 ### 10. Database Schema and API Implementation Status
-- Not implemented yet (Scheduled for Phase 2).
+- Models implemented: `User`, `CollectorProfile`, `Partner`, `Item`, `ItemImage`, `AIAssessment`, `PricingRule`, `Valuation`, `CollectionRequest`, `Inspection`, `Purchase`, `Payment`, `HandoverRecord`, `CollectorIncentive` in `backend/app/models/models.py`.
+- Endpoints implemented:
+  - `GET /health` (System status)
+  - `POST /api/v1/auth/register` (User registration with role support)
+  - `POST /api/v1/auth/login` (JWT token issuance)
+  - `GET /api/v1/auth/me` (Authenticated user profile)
+  - `POST /api/v1/items/` (Item submission)
+  - `GET /api/v1/items/` (Item listing with role-based filtering)
+  - `GET /api/v1/items/{item_id}` (Single item detail)
 
 ### 11. AI/ML Dataset, Model, and Evaluation Status
 - Dataset specification: `ml/data/DATASET_SPECIFICATION.md`
@@ -91,15 +99,20 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 
 ### 15. Tests Executed and Their Actual Results
 - Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
-- Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed (structure, image validation, preprocessing).
+- Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
+- Backend core tests (`backend/tests/test_backend_core.py`): 3/3 tests passed (health check, user registration/login/JWT auth, e-waste item submission & listing).
 
 ### 16. Files Created, Modified, or Removed
-- Created: `ml/data/DATASET_SPECIFICATION.md`
-- Created: `ml/data_utils.py`
-- Created: `ml/init_sample_dataset.py`
-- Created: `ml/data/dataset_manifest.csv`
-- Created: `ml/data/{train,val,test}/*`
-- Created: `ml/test_dataset.py`
+- Created: `backend/requirements.txt`
+- Created: `backend/app/core/config.py`
+- Created: `backend/app/core/database.py`
+- Created: `backend/app/core/security.py`
+- Created: `backend/app/models/models.py`
+- Created: `backend/app/schemas/schemas.py`
+- Created: `backend/app/api/v1/endpoints/auth.py`
+- Created: `backend/app/api/v1/endpoints/items.py`
+- Created: `backend/app/main.py`
+- Created: `backend/tests/test_backend_core.py`
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

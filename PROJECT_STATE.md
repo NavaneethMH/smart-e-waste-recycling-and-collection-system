@@ -35,10 +35,10 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 13. [Project Roadmap](Smart_E_Waste_Recycling_System_Project_Roadmap.md)
 
 ### 4. Current Roadmap Phase
-**Phase 4: Frontend implementation**
+**Phase 5: End-to-end workflow integration**
 
 ### 5. Current Task and Its Status
-- **Current Task:** Phase 4 completion, React.js Vite setup, component hierarchy, Leaflet maps, production build verification, and tests.
+- **Current Task:** Phase 5 completion, multi-angle upload pipeline, provisional valuation calculation, collection scheduling, physical inspection recording, final offer customer decision, and full integration tests.
 - **Status:** Completed.
 
 ### 6. Completed Phases and Tasks
@@ -46,16 +46,17 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - [x] Phase 1: Dataset collection, visible-condition rubric, OpenCV validation utilities, and tests.
 - [x] Phase 2: Database schema (13 tables), FastAPI foundation, JWT auth, item submission API, and tests.
 - [x] Phase 3: PyTorch dual-head classification model (`EWasteClassifier` using ResNet18 backbone) predicting category and visible condition (`ml/models/model.py`), training pipeline, held-out evaluation, and multi-angle inference.
-- [x] Phase 4: React.js application initialized with Vite under `frontend/`.
-- [x] Phase 4: Authentication and session management (`AuthModal.jsx`, `api.js` JWT bearer tokens).
-- [x] Phase 4: Customer submission interface with multi-angle capture guidance (`ItemSubmission.jsx`).
-- [x] Phase 4: Submissions dashboard and item status tracking (`Dashboard.jsx`).
-- [x] Phase 4: OpenStreetMap + Leaflet integration for collection hubs and transfer facilities (`CollectionMap.jsx`).
-- [x] Phase 4: Frontend production build verified (`npm run build`).
+- [x] Phase 4: React.js application with customer portal, multi-angle upload guidance, dashboard, and Leaflet OpenStreetMap network view.
+- [x] Phase 5: Multi-part image upload endpoint integrated with OpenCV quality validation and PyTorch multi-angle inference (`/api/v1/items/{item_id}/upload-and-assess`).
+- [x] Phase 5: Transparent rule-based provisional valuation engine (`backend/app/services/valuation_service.py`).
+- [x] Phase 5: Collection request scheduling endpoint (`/api/v1/items/{item_id}/schedule-collection`).
+- [x] Phase 5: Physical inspection & final offer recording endpoint (`/api/v1/items/{item_id}/inspect-and-finalize`).
+- [x] Phase 5: Customer final offer decision approval/decline endpoint (`/api/v1/items/{item_id}/customer-decision`).
+- [x] Phase 5: Comprehensive end-to-end integration tests verified (`backend/tests/test_workflow_integration.py`).
 
 ### 7. Pending Tasks and Next Roadmap Task
-- [ ] Phase 5: End-to-end workflow integration (connecting image uploads directly to the AI inference pipeline, computing provisional valuation based on pricing rules, and handling physical inspection and final offer approval).
-- **Next Roadmap Phase:** Phase 5: End-to-end workflow integration.
+- [ ] Phase 6: Testing, evaluation and refinement (cross-layer integration verification, error condition stress testing, AI metric validation against held-out samples).
+- **Next Roadmap Phase:** Phase 6: Testing, evaluation and refinement.
 
 ### 8. Approved Architectural & Implementation Decisions
 - **Rule of Record:** Documentation is the single source of truth. All changes require explicit approval.
@@ -109,18 +110,14 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
 - Backend core tests (`backend/tests/test_backend_core.py`): 4/4 tests passed.
 - AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed.
-- Frontend production build (`cd frontend && npm run build`): Passed (2177 modules transformed, production assets compiled in 302ms).
+- Frontend production build (`cd frontend && npm run build`): Passed.
+- End-to-end workflow integration test (`backend/tests/test_workflow_integration.py`): 1/1 passed (Full 7-step lifecycle: customer registration -> item submission -> multi-angle image upload & PyTorch AI assessment -> transparent provisional valuation -> collection request -> collector physical inspection -> final offer customer approval -> complete audit trail).
+- Full backend suite (`pytest backend/tests/ -v`): 5/5 tests passed.
 
 ### 16. Files Created, Modified, or Removed
-- Created: `frontend/` (Vite + React single page application)
-- Created: `frontend/src/services/api.js` (REST client with JWT token injection)
-- Created: `frontend/src/components/Navbar.jsx`
-- Created: `frontend/src/components/AuthModal.jsx` (Customer login & registration)
-- Created: `frontend/src/components/ItemSubmission.jsx` (Multi-angle image upload guidance)
-- Created: `frontend/src/components/Dashboard.jsx` (Submission history & status badges)
-- Created: `frontend/src/components/CollectionMap.jsx` (Leaflet & OpenStreetMap network view)
-- Created: `frontend/src/App.jsx`
-- Created: `frontend/src/App.css`
+- Created: `backend/app/services/valuation_service.py` (Rule-based provisional valuation engine)
+- Created: `backend/tests/test_workflow_integration.py` (End-to-end workflow test suite)
+- Modified: `backend/app/api/v1/endpoints/items.py` (Added upload-and-assess, schedule-collection, inspect-and-finalize, and customer-decision routes)
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

@@ -1,12 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import os
+import shutil
+from pathlib import Path
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
-from typing import List
 from backend.app.core.database import get_db
-from backend.app.models.models import Item, User
+from backend.app.core.config import settings
+from backend.app.models.models import (
+    Item, ItemImage, AIAssessment, Valuation, CollectionRequest,
+    Inspection, Purchase, HandoverRecord, User
+)
 from backend.app.schemas.schemas import ItemCreate, ItemResponse
 from backend.app.api.v1.endpoints.auth import get_current_user
+from backend.app.services.valuation_service import calculate_provisional_valuation, seed_default_pricing_rules
+from ml.inference import EWasteInferencePipeline
 
-router = APIRouter(prefix="/items", tags=["E-Waste Items"])
+router = APIRouter(prefix="/items", tags=["E-Waste Workflow"])
+
+# Initialize ML inference pipeline
+inference_pipeline = EWasteInferencePipeline(
+    weights_path=settings.MODEL_WEIGHTS_PATH,
+    confidence_threshold=settings.CONFIDENCE_THRESHOLD
+)
 
 @router.post("/", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
 def submit_item(
@@ -41,8 +56,8 @@ def list_items(
         items = db.query(Item).filter(Item.customer_id == current_user.id).all()
     return items
 
-@router.get("/{item_id}", response_model=ItemResponse)
-def get_item(
+@router.get("/{item_id}")
+def get_item_workflow_detail(
     item_id: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -50,6 +65,208 @@ def get_item(
     item = db.query(Item).filter(Item.id == item_id).first()
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-    if current_user.role not in ["admin", "collector"] and item.customer_id != current_user.id:
+    if current_user.role not in ["admin", "collector", "partner"] and item.customer_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
-    return item
+
+    # Fetch related workflow records
+    images = db.query(ItemImage).filter(ItemImage.item_id == item.id).all()
+    assessment = db.query(AIAssessment).filter(AIAssessment.item_id == item.id).order_by(AIAssessment.assessed_at.desc()).first()
+    valuation = db.query(Valuation).filter(Valuation.item_id == item.id).order_by(Valuation.created_at.desc()).first()
+    collection = db.query(CollectionRequest).filter(CollectionRequest.item_id == item.id).first()
+    inspection = db.query(Inspection).filter(Inspection.item_id == item.id).first()
+    purchase = db.query(Purchase).filter(Purchase.item_id == item.id).first()
+
+    return {
+        "item": item,
+        "images": images,
+        "assessment": assessment,
+        "valuation": valuation,
+        "collection_request": collection,
+        "inspection": inspection,
+        "purchase": purchase
+    }
+
+@router.post("/{item_id}/upload-and-assess")
+def upload_and_assess_images(
+    item_id: str,
+    files: List[UploadFile] = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if item.customer_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    upload_dir = Path(settings.UPLOAD_DIR) / item_id
+    upload_dir.mkdir(parents=True, exist_ok=True)
+
+    angles = ["front", "rear", "side", "closeup"]
+    saved_paths = []
+    for idx, file in enumerate(files):
+        save_path = upload_dir / f"view_{idx}_{file.filename}"
+        with open(save_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
+        v_type = angles[idx] if idx < len(angles) else "general"
+        img_record = ItemImage(
+            item_id=item.id,
+            storage_key=str(save_path),
+            view_type=v_type,
+            mime_type=file.content_type or "image/jpeg",
+            file_size=save_path.stat().st_size
+        )
+        db.add(img_record)
+        saved_paths.append(str(save_path))
+
+    db.commit()
+
+    # Seed pricing rules if needed
+    seed_default_pricing_rules(db)
+
+    # Run AI inference on multi-angle photos
+    ml_result = inference_pipeline.assess_multi_angle_item(saved_paths)
+
+    assessment = AIAssessment(
+        item_id=item.id,
+        predicted_category=ml_result.get("predicted_category", item.item_category),
+        visible_condition=ml_result.get("visible_condition", "mild"),
+        confidence_score=ml_result.get("confidence_score", 0.0),
+        manual_review_required=ml_result.get("manual_review_required", True),
+        review_notes=f"AI inference on {len(saved_paths)} images. Multi-angle aggregation applied."
+    )
+    db.add(assessment)
+    item.status = "assessed"
+    db.commit()
+    db.refresh(assessment)
+
+    # Compute transparent provisional valuation
+    valuation = calculate_provisional_valuation(db, item, assessment)
+
+    return {
+        "success": True,
+        "message": "Images uploaded and provisional AI assessment completed.",
+        "assessment": assessment,
+        "valuation": valuation
+    }
+
+@router.post("/{item_id}/schedule-collection")
+def schedule_collection(
+    item_id: str,
+    pickup_address: str = Form(...),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if item.customer_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    req = CollectionRequest(
+        item_id=item.id,
+        customer_id=current_user.id,
+        pickup_address=pickup_address,
+        latitude=latitude,
+        longitude=longitude,
+        status="requested"
+    )
+    item.status = "collection_scheduled"
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+    return {"success": True, "collection_request": req}
+
+@router.post("/{item_id}/inspect-and-finalize")
+def record_inspection_and_final_offer(
+    item_id: str,
+    inspected_condition: str = Form(...),
+    final_amount: float = Form(...),
+    findings: str = Form(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.role not in ["admin", "collector"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only authorized collectors/admins can inspect")
+
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+
+    inspection = Inspection(
+        item_id=item.id,
+        inspector_id=current_user.id,
+        inspection_findings=findings,
+        inspected_condition=inspected_condition
+    )
+    db.add(inspection)
+
+    # Update valuation with final offer amount
+    valuation = db.query(Valuation).filter(Valuation.item_id == item.id).first()
+    if valuation:
+        valuation.final_offer_amount = final_amount
+        valuation.valuation_status = "finalized"
+        db.commit()
+        db.refresh(valuation)
+
+    item.status = "inspected"
+    db.commit()
+    db.refresh(inspection)
+    return {
+        "success": True,
+        "inspection": {
+            "id": inspection.id,
+            "item_id": inspection.item_id,
+            "inspected_condition": inspection.inspected_condition,
+            "inspection_findings": inspection.inspection_findings
+        },
+        "valuation": {
+            "id": valuation.id if valuation else None,
+            "provisional_amount": float(valuation.provisional_amount) if valuation else None,
+            "final_offer_amount": float(valuation.final_offer_amount) if valuation and valuation.final_offer_amount else None,
+            "valuation_status": valuation.valuation_status if valuation else None
+        }
+    }
+
+@router.post("/{item_id}/customer-decision")
+def customer_decision(
+    item_id: str,
+    approved: bool = Form(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if item.customer_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    valuation = db.query(Valuation).filter(Valuation.item_id == item.id).first()
+    if not valuation:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valuation found for item")
+
+    final_price = valuation.final_offer_amount or valuation.provisional_amount
+
+    purchase = Purchase(
+        item_id=item.id,
+        agreed_amount=final_price,
+        customer_approval_status="approved" if approved else "declined",
+        purchase_status="completed" if approved else "cancelled"
+    )
+    item.status = "completed" if approved else "cancelled"
+    db.add(purchase)
+    db.commit()
+    db.refresh(purchase)
+    return {
+        "success": True,
+        "purchase": {
+            "id": purchase.id,
+            "item_id": purchase.item_id,
+            "agreed_amount": float(purchase.agreed_amount),
+            "customer_approval_status": purchase.customer_approval_status,
+            "purchase_status": purchase.purchase_status
+        }
+    }

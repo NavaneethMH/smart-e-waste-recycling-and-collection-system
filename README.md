@@ -15,12 +15,12 @@
 The Smart E-Waste Recycling and Collection System enables customers to submit electronic waste items, receive AI-powered condition assessments and provisional valuations, schedule doorstep pickup, and get certified collector inspection with final pricing — all via a web interface.
 
 **Key capabilities:**
-- 📱 Multi-category e-waste classification (Smartphone, Laptop, TV, Appliance, Other)
-- 🤖 ResNet18 dual-head AI model: condition + category inference with confidence gating
-- 💰 Provisional valuation based on Karnataka SPCB baseline rates
-- 🚚 Collection scheduling with hub network (Bengaluru)
-- 🔒 JWT-based auth, role-controlled access, bcrypt password hashing
-- 📊 Full audit trail per item (assessment → valuation → inspection → purchase)
+-  Multi-category e-waste classification (Smartphone, Laptop, TV, Appliance, Other)
+-  ResNet18 dual-head AI model: condition + category inference with confidence gating
+-  Provisional valuation based on Karnataka SPCB baseline rates
+-  Collection scheduling with hub network (Bengaluru)
+-  JWT-based auth, role-controlled access, bcrypt password hashing
+-  Full audit trail per item (assessment → valuation → inspection → purchase)
 
 ---
 

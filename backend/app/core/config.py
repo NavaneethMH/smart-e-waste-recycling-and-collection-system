@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings
+from pydantic import field_validator
 from typing import Optional
 
 class Settings(BaseSettings):
@@ -8,7 +9,7 @@ class Settings(BaseSettings):
     APP_PORT: int = 8000
     FRONTEND_URL: str = "http://localhost:5173"
 
-    SECRET_KEY: str = "temporary-dev-secret-key-32-characters-minimum"
+    SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
@@ -20,6 +21,13 @@ class Settings(BaseSettings):
 
     MODEL_WEIGHTS_PATH: str = "./ml/weights/ewaste_resnet18.pth"
     CONFIDENCE_THRESHOLD: float = 0.70
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_secret_key(cls, v: str) -> str:
+        if not v or len(v.strip()) < 32:
+            raise ValueError("SECRET_KEY must be provided and must be at least 32 characters long.")
+        return v
 
     class Config:
         env_file = ".env"

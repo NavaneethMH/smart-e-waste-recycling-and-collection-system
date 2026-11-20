@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from backend.app.main import app
 from backend.app.core.database import Base, get_db
+from backend.app.models.models import User
 
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test_ewaste.db"
 
@@ -36,19 +37,18 @@ def test_health_check():
     assert data["version"] == "1.0.0"
 
 def test_user_registration_and_login():
-    # 1. Register customer (attempting elevated role should be forced to 'customer')
+    # 1. Register customer
     reg_payload = {
         "full_name": "Test Customer",
         "email": "customer@example.com",
         "phone": "+919876543210",
-        "password": "securepassword123",
-        "role": "admin"  # Client-supplied elevated role attempt
+        "password": "securepassword123"
     }
     reg_res = client.post("/api/v1/auth/register", json=reg_payload)
     assert reg_res.status_code == 201
     user_data = reg_res.json()
     assert user_data["email"] == "customer@example.com"
-    assert user_data["role"] == "customer"  # Must default/force to customer for public registration
+    assert user_data["role"] == "customer"  # Assigned explicitly by server
     assert "id" in user_data
 
     # 2. Login
@@ -70,6 +70,48 @@ def test_user_registration_and_login():
     assert me_res.status_code == 200
     assert me_res.json()["email"] == "customer@example.com"
     assert me_res.json()["role"] == "customer"
+
+    # 4. Inactive user login check
+    # Manually deactivate user in DB to test login rejection
+    db = TestingSessionLocal()
+    user = db.query(User).filter(User.email == "customer@example.com").first()
+    user.is_active = False
+    db.commit()
+    db.close()
+
+    inactive_login = client.post("/api/v1/auth/login", json=login_payload)
+    assert inactive_login.status_code == 401
+    assert "Bearer" in inactive_login.headers.get("WWW-Authenticate", "")
+
+    # Inactive user token authentication dependency check
+    inactive_me = client.get("/api/v1/auth/me", headers=headers)
+    assert inactive_me.status_code == 401
+    assert "Bearer" in inactive_me.headers.get("WWW-Authenticate", "")
+
+    # Non-existent user login check
+    non_existent_login = client.post("/api/v1/auth/login", json={
+        "email": "nonexistent@example.com",
+        "password": "anyPassword123"
+    })
+    assert non_existent_login.status_code == 401
+    assert "Bearer" in non_existent_login.headers.get("WWW-Authenticate", "")
+
+def test_password_length_validation():
+    # Password too short (<8 chars)
+    res_short = client.post("/api/v1/auth/register", json={
+        "full_name": "Short Pw",
+        "email": "short@example.com",
+        "password": "short"
+    })
+    assert res_short.status_code == 422
+
+    # Password too long (>72 bytes)
+    res_long = client.post("/api/v1/auth/register", json={
+        "full_name": "Long Pw",
+        "email": "long@example.com",
+        "password": "A" * 75
+    })
+    assert res_long.status_code == 422
 
 def test_submit_and_list_items():
     # Register & Login

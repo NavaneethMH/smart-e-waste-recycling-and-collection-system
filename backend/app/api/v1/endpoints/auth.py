@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_password, get_password_hash, create_access_token, decode_access_token
 from backend.app.models.models import User
@@ -9,6 +10,9 @@ from backend.app.schemas.schemas import UserCreate, UserLogin, UserResponse, Tok
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+
+# Pre-computed dummy hash to prevent user enumeration via timing discrepancies
+DUMMY_PASSWORD_HASH = "$2b$12$ds0fuwmX4hQmDw6SitQDyO14PLfA2YsTOmeBIqAUS8EODcoi3u7Zu"
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     payload = decode_access_token(token)
@@ -20,12 +24,24 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         )
     user_id = payload.get("sub")
     if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token payload",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     if not user.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Inactive user",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 
@@ -37,18 +53,23 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             status_code=status.HTTP_409_CONFLICT,
             detail="A user with this email already exists"
         )
-    # Public self-registration is strictly restricted to 'customer'.
-    # Elevated roles ('admin', 'collector', 'partner') require server/admin-controlled provisioning.
-    assigned_role = "customer"
+    
     new_user = User(
         full_name=user_in.full_name,
         email=user_in.email,
         phone=user_in.phone,
         password_hash=get_password_hash(user_in.password),
-        role=assigned_role
+        role="customer"
     )
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A user with this email already exists"
+        )
     db.refresh(new_user)
     return new_user
 
@@ -56,12 +77,19 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
 @router.post("/login", response_model=TokenResponse)
 def login(login_data: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == login_data.email).first()
-    if not user or not verify_password(login_data.password, user.password_hash):
+    
+    # Always perform password verification to avoid timing-based enumeration
+    target_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
+    is_valid_pw = verify_password(login_data.password, target_hash)
+
+    # Reject if user does not exist, password invalid, or user is inactive
+    if not user or not is_valid_pw or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
     access_token = create_access_token(data={"sub": user.id, "role": user.role})
     return {
         "access_token": access_token,

@@ -105,11 +105,14 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 ### 15. Tests Executed and Their Actual Results
 - Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
 - Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
-- Backend core tests (`backend/tests/test_backend_core.py`): 3/3 tests passed (live health check connectivity test, auth role isolation, e-waste item submission & listing).
+- Backend core tests (`backend/tests/test_backend_core.py`): 4/4 tests passed (live health check, auth security & inactive user rejection, password UTF-8 72-byte max / 8-char min validation, item submission & listing).
 - AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed (model tensor shape verification, single image assessment, multi-angle aggregation, confidence check).
 
 ### 16. Files Created, Modified, or Removed
-- Modified: `backend/app/main.py` (updated `/health` to execute live `SELECT 1` connectivity check at request time before reporting connected status)
+- Modified: `backend/app/core/config.py` (fail-fast validator requiring non-empty SECRET_KEY >= 32 chars)
+- Modified: `backend/app/schemas/schemas.py` (UserRole literal, removed role from UserCreate, added byte-aware password length validator)
+- Modified: `backend/app/api/v1/endpoints/auth.py` (inactive user rejection, timing-safe dummy hash verification, 401 WWW-Authenticate headers, IntegrityError handling with rollback)
+- Modified: `backend/tests/test_backend_core.py` (added unit tests for inactive user rejection and password byte bounds)
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

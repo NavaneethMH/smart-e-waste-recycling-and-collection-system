@@ -116,15 +116,15 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message
-- **Hash:** `e5f7fe6`
-- **Message:** `fix(auth): harden authentication, schema constraints, secret key validation, and error handling`
+- **Hash:** `8e804b7`
+- **Message:** `fix: address Pydantic v2 config, JWTError scoping, and in-memory test isolation with authorization tests`
 
 ### 18. GitHub Repository URL and Target Branch
 - **URL:** `https://github.com/NavaneethMH/smart-e-waste-recycling-and-collection-system`
 - **Target Branch:** `main` (tracking `origin/main`)
 
 ### 19. Last Successful Push Status
-- Pushed successfully to `origin/main` on 2026-11-20 (Commit `e5f7fe6`).
+- Pushed successfully to `origin/main` on 2026-11-20 (Commit `8e804b7`).
 
 ### 20. Date of Latest State Update
 - 2026-11-20

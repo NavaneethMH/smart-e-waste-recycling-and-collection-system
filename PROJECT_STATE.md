@@ -105,15 +105,12 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 ### 15. Tests Executed and Their Actual Results
 - Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
 - Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
-- Backend core tests (`backend/tests/test_backend_core.py`): 3/3 tests passed.
+- Backend core tests (`backend/tests/test_backend_core.py`): 3/3 tests passed (health check, user registration/login/JWT auth with public role privilege escalation prevention, e-waste item submission & listing).
 - AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed (model tensor shape verification, single image assessment, multi-angle aggregation, confidence check).
 
 ### 16. Files Created, Modified, or Removed
-- Created: `ml/models/model.py`
-- Created: `ml/train.py`
-- Created: `ml/evaluate.py`
-- Created: `ml/inference.py`
-- Created: `ml/test_pipeline.py`
+- Modified: `backend/app/api/v1/endpoints/auth.py` (restricted public registration to 'customer' role; prevented client privilege escalation)
+- Modified: `backend/tests/test_backend_core.py` (added verification that client-submitted elevated roles are enforced as 'customer')
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

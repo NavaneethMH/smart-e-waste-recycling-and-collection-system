@@ -37,12 +37,15 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             status_code=status.HTTP_409_CONFLICT,
             detail="A user with this email already exists"
         )
+    # Public self-registration is strictly restricted to 'customer'.
+    # Elevated roles ('admin', 'collector', 'partner') require server/admin-controlled provisioning.
+    assigned_role = "customer"
     new_user = User(
         full_name=user_in.full_name,
         email=user_in.email,
         phone=user_in.phone,
         password_hash=get_password_hash(user_in.password),
-        role=user_in.role
+        role=assigned_role
     )
     db.add(new_user)
     db.commit()

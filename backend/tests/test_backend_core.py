@@ -36,18 +36,19 @@ def test_health_check():
     assert data["version"] == "1.0.0"
 
 def test_user_registration_and_login():
-    # 1. Register customer
+    # 1. Register customer (attempting elevated role should be forced to 'customer')
     reg_payload = {
         "full_name": "Test Customer",
         "email": "customer@example.com",
         "phone": "+919876543210",
         "password": "securepassword123",
-        "role": "customer"
+        "role": "admin"  # Client-supplied elevated role attempt
     }
     reg_res = client.post("/api/v1/auth/register", json=reg_payload)
     assert reg_res.status_code == 201
     user_data = reg_res.json()
     assert user_data["email"] == "customer@example.com"
+    assert user_data["role"] == "customer"  # Must default/force to customer for public registration
     assert "id" in user_data
 
     # 2. Login
@@ -68,6 +69,7 @@ def test_user_registration_and_login():
     me_res = client.get("/api/v1/auth/me", headers=headers)
     assert me_res.status_code == 200
     assert me_res.json()["email"] == "customer@example.com"
+    assert me_res.json()["role"] == "customer"
 
 def test_submit_and_list_items():
     # Register & Login

@@ -35,24 +35,25 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 13. [Project Roadmap](Smart_E_Waste_Recycling_System_Project_Roadmap.md)
 
 ### 4. Current Roadmap Phase
-**Phase 0: Scope confirmation and project setup**
+**Phase 1: Dataset collection and preparation**
 
 ### 5. Current Task and Its Status
-- **Current Task:** Phase 0 initial repository setup, `PROJECT_STATE.md` establishment, and remote configuration.
-- **Status:** In Progress.
+- **Current Task:** Phase 1 completion, dataset specification, manifest validation, and tests.
+- **Status:** Completed.
 
 ### 6. Completed Phases and Tasks
-- [x] Initial workspace read-only inspection and document cataloging.
-- [x] GitHub repository configuration (`https://github.com/NavaneethMH/smart-e-waste-recycling-and-collection-system`).
-- [x] Initial creation of `PROJECT_STATE.md`.
+- [x] Phase 0: Scope confirmation, baseline tooling, repository and state setup.
+- [x] Phase 1: Supported categories defined (phones, computers, tvs, cables, appliances).
+- [x] Phase 1: Visible-condition rubric formalized (Good, Mild, Damaged).
+- [x] Phase 1: Multi-angle capture protocol documented.
+- [x] Phase 1: Dataset structure established (`ml/data/{train,val,test}/{category}`) with 80 initial images and full anti-leakage grouping.
+- [x] Phase 1: Dataset manifest established (`ml/data/dataset_manifest.csv`).
+- [x] Phase 1: Validation and OpenCV preprocessing utilities implemented (`ml/data_utils.py`).
+- [x] Phase 1: Unit tests executed and verified (`ml/test_dataset.py`).
 
 ### 7. Pending Tasks and Next Roadmap Task
-- [ ] Establish standard directory structure (`backend/`, `frontend/`, `ml/`, `docs/`, `scripts/`).
-- [ ] Create sanitized environment-variable template files (`.env.example`).
-- [ ] Verify baseline developer tooling prerequisites (Python, Node.js, PostgreSQL).
-- [ ] Commit initial Phase 0 setup and sync with GitHub.
-- [ ] Phase 0 completion review with project owner.
-- **Next Roadmap Phase:** Phase 1: Dataset collection and preparation.
+- [ ] Phase 2: Database and backend foundation (PostgreSQL schema, SQLAlchemy models, Alembic migrations, FastAPI core setup).
+- **Next Roadmap Phase:** Phase 2: Database and backend foundation.
 
 ### 8. Approved Architectural & Implementation Decisions
 - **Rule of Record:** Documentation is the single source of truth. All changes require explicit approval.
@@ -68,7 +69,11 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - Not implemented yet (Scheduled for Phase 2).
 
 ### 11. AI/ML Dataset, Model, and Evaluation Status
-- Not implemented yet (Scheduled for Phase 1 & Phase 3).
+- Dataset specification: `ml/data/DATASET_SPECIFICATION.md`
+- Data splits: 70% Train, 15% Val, 15% Held-out Test across 5 categories (`phones`, `computers`, `tvs`, `cables`, `appliances`).
+- Dataset manifest: `ml/data/dataset_manifest.csv` with 80 initial verified multi-angle items.
+- OpenCV validation pipeline: `ml/data_utils.py` (checks file size, dimensions, blur Laplacian variance, and darkness).
+- Model status: Pre-training (Scheduled for Phase 3).
 
 ### 12. Important Repository Structure and Configuration Notes
 - Target layout:
@@ -85,10 +90,17 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - Remote repository synchronization check (checking whether remote already contains initial commits).
 
 ### 15. Tests Executed and Their Actual Results
-- None yet (Phase 0 initialization).
+- Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
+- Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed (structure, image validation, preprocessing).
 
 ### 16. Files Created, Modified, or Removed
-- Created: `PROJECT_STATE.md`
+- Created: `ml/data/DATASET_SPECIFICATION.md`
+- Created: `ml/data_utils.py`
+- Created: `ml/init_sample_dataset.py`
+- Created: `ml/data/dataset_manifest.csv`
+- Created: `ml/data/{train,val,test}/*`
+- Created: `ml/test_dataset.py`
+- Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message
 - **Hash:** `5eb3be7`

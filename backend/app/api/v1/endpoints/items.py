@@ -147,8 +147,20 @@ def upload_and_assess_images(
     return {
         "success": True,
         "message": "Images uploaded and provisional AI assessment completed.",
-        "assessment": assessment,
-        "valuation": valuation
+        "assessment": {
+            "id": assessment.id,
+            "predicted_category": assessment.predicted_category,
+            "visible_condition": assessment.visible_condition,
+            "confidence_score": float(assessment.confidence_score),
+            "manual_review_required": bool(assessment.manual_review_required),
+            "review_notes": assessment.review_notes
+        },
+        "valuation": {
+            "id": valuation.id,
+            "provisional_amount": float(valuation.provisional_amount),
+            "valuation_status": valuation.valuation_status,
+            "valuation_notes": valuation.valuation_notes
+        }
     }
 
 @router.post("/{item_id}/schedule-collection")

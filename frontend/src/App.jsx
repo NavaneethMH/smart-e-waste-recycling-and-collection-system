@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import Navbar from "./components/Navbar";
 import AuthModal from "./components/AuthModal";
-import Dashboard from "./components/Dashboard";
+import CustomerDashboard from "./components/CustomerDashboard";
+import AdminDashboard from "./components/AdminDashboard";
+import CollectorDashboard from "./components/CollectorDashboard";
 import ItemSubmission from "./components/ItemSubmission";
 import CollectionMap from "./components/CollectionMap";
 import { apiRequest, getAuthToken, removeAuthToken } from "./services/api";
@@ -12,6 +14,12 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState("dashboard");
   const [checkingAuth, setCheckingAuth] = useState(true);
 
+  const getDefaultTabForRole = (role) => {
+    if (role === "admin") return "admin-overview";
+    if (role === "collector") return "collector-tasks";
+    return "dashboard";
+  };
+
   const fetchCurrentUser = async () => {
     const token = getAuthToken();
     if (!token) {
@@ -21,6 +29,7 @@ export default function App() {
     try {
       const userData = await apiRequest("/auth/me");
       setUser(userData);
+      setCurrentTab(getDefaultTabForRole(userData.role));
     } catch {
       removeAuthToken();
       setUser(null);
@@ -33,9 +42,15 @@ export default function App() {
     fetchCurrentUser();
   }, []);
 
+  const handleLoginSuccess = (loggedInUser) => {
+    setUser(loggedInUser);
+    setCurrentTab(getDefaultTabForRole(loggedInUser.role));
+  };
+
   const handleLogout = () => {
     removeAuthToken();
     setUser(null);
+    setCurrentTab("dashboard");
   };
 
   if (checkingAuth) {
@@ -54,16 +69,40 @@ export default function App() {
       <main className="main-content">
         {!user ? (
           <div className="auth-wrapper">
-            <AuthModal onLoginSuccess={(u) => setUser(u)} />
+            <AuthModal onLoginSuccess={handleLoginSuccess} />
           </div>
         ) : (
           <div className="view-container">
-            {currentTab === "dashboard" && (
-              <Dashboard onNavigateSubmit={() => setCurrentTab("submit")} />
+            {/* Customer Views */}
+            {user.role === "customer" && (
+              <>
+                {currentTab === "dashboard" && (
+                  <CustomerDashboard onNavigateSubmit={() => setCurrentTab("submit")} />
+                )}
+                {currentTab === "submit" && (
+                  <ItemSubmission onItemSubmitted={() => setCurrentTab("dashboard")} />
+                )}
+              </>
             )}
-            {currentTab === "submit" && (
-              <ItemSubmission onItemSubmitted={() => setCurrentTab("dashboard")} />
+
+            {/* Collector Views */}
+            {user.role === "collector" && (
+              <>
+                {currentTab === "collector-tasks" && <CollectorDashboard />}
+              </>
             )}
+
+            {/* Administrator Views */}
+            {user.role === "admin" && (
+              <>
+                {currentTab === "admin-overview" && <AdminDashboard currentSubTab="overview" />}
+                {currentTab === "admin-users" && <AdminDashboard currentSubTab="users" />}
+                {currentTab === "admin-items" && <AdminDashboard currentSubTab="items" />}
+                {currentTab === "admin-logistics" && <AdminDashboard currentSubTab="logistics" />}
+              </>
+            )}
+
+            {/* Common Map View (accessible by all roles) */}
             {currentTab === "map" && <CollectionMap />}
           </div>
         )}

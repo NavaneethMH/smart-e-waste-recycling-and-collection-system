@@ -1,13 +1,13 @@
 # ============================================================
 # Smart E-Waste Recycling System – Local Development Launcher
 # ============================================================
-# Usage: .\run_dev.ps1
+# Usage: powershell -ExecutionPolicy Bypass -File .\run_dev.ps1
 # Starts the FastAPI backend (port 8000) and Vite frontend (port 5173)
 # in separate PowerShell windows.
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Smart E-Waste Recycling System – Dev Launcher" -ForegroundColor Cyan
+Write-Host "  Smart E-Waste Recycling System - Dev Launcher" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -45,3 +45,4 @@ Write-Host "  Frontend    : http://localhost:5173" -ForegroundColor White
 Write-Host "------------------------------------------------------------" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Press Ctrl+C in each spawned window to stop the servers." -ForegroundColor DarkGray
+Write-Host ""

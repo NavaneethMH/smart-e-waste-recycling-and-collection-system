@@ -59,6 +59,7 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 - [x] Phase 7: Created `README.md` – project overview, tech stack, directory structure, quick start, test commands, and documentation index.
 - [x] Phase 7: Copied all 13 specification documents into `docs/` with clean short filenames.
 - [x] Phase 7: Final verification – backend 8/8 tests passed, ML 5/5 tests passed, frontend build passed.
+- [x] RBAC Milestone: Implemented dedicated role-based access control with separate dashboards (`CustomerDashboard`, `CollectorDashboard`, `AdminDashboard`), backend permission dependencies (`require_admin`, `require_collector`), new admin/collector operational endpoints, and automated tests (`backend/tests/test_rbac.py` – 11/11 backend tests passed).
 
 ### 7. Pending Tasks and Next Roadmap Task
 - All 7 phases completed. No pending tasks.

@@ -35,25 +35,25 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 13. [Project Roadmap](Smart_E_Waste_Recycling_System_Project_Roadmap.md)
 
 ### 4. Current Roadmap Phase
-**Phase 2: Database and backend foundation**
+**Phase 3: AI/ML pipeline**
 
 ### 5. Current Task and Its Status
-- **Current Task:** Phase 2 completion, SQLAlchemy models, FastAPI endpoints, JWT auth, and tests.
+- **Current Task:** Phase 3 completion, model architecture, training, held-out test evaluation, multi-angle inference pipeline, and tests.
 - **Status:** Completed.
 
 ### 6. Completed Phases and Tasks
 - [x] Phase 0: Scope confirmation, baseline tooling, repository and state setup.
 - [x] Phase 1: Dataset collection, visible-condition rubric, OpenCV validation utilities, and tests.
-- [x] Phase 2: FastAPI application structure established under `backend/app`.
-- [x] Phase 2: SQLAlchemy database models created for all 13 core entities: `users`, `collector_profiles`, `partners`, `items`, `item_images`, `ai_assessments`, `pricing_rules`, `valuations`, `collection_requests`, `inspections`, `purchases`, `payments`, `handover_records`, `collector_incentives`.
-- [x] Phase 2: JWT authentication and password hashing utilities implemented (`backend/app/core/security.py`).
-- [x] Phase 2: Pydantic schemas established for authentication, user profiles, and e-waste submissions (`backend/app/schemas/schemas.py`).
-- [x] Phase 2: Core API routes implemented (`/health`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/items/`).
-- [x] Phase 2: Test suite executed and verified (`backend/tests/test_backend_core.py`).
+- [x] Phase 2: Database schema (13 tables), FastAPI foundation, JWT auth, item submission API, and tests.
+- [x] Phase 3: PyTorch dual-head classification model (`EWasteClassifier` using ResNet18 backbone) predicting category and visible condition (`ml/models/model.py`).
+- [x] Phase 3: Training pipeline with data augmentation and validation tracking (`ml/train.py`).
+- [x] Phase 3: Evaluation on held-out test split with metrics report (`ml/evaluate.py`).
+- [x] Phase 3: Multi-angle inference pipeline with OpenCV quality validation and confidence-based manual review flagging (`ml/inference.py`).
+- [x] Phase 3: AI/ML test suite executed and verified (`ml/test_pipeline.py`).
 
 ### 7. Pending Tasks and Next Roadmap Task
-- [ ] Phase 3: AI/ML pipeline (PyTorch classification model training/inference pipeline, category & visible condition estimation, confidence-based review flagging).
-- **Next Roadmap Phase:** Phase 3: AI/ML pipeline.
+- [ ] Phase 4: Frontend implementation (React.js + Vite user interface, authentication forms, item multi-angle submission, Leaflet map collection tracking).
+- **Next Roadmap Phase:** Phase 4: Frontend implementation.
 
 ### 8. Approved Architectural & Implementation Decisions
 - **Rule of Record:** Documentation is the single source of truth. All changes require explicit approval.
@@ -79,9 +79,14 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 ### 11. AI/ML Dataset, Model, and Evaluation Status
 - Dataset specification: `ml/data/DATASET_SPECIFICATION.md`
 - Data splits: 70% Train, 15% Val, 15% Held-out Test across 5 categories (`phones`, `computers`, `tvs`, `cables`, `appliances`).
-- Dataset manifest: `ml/data/dataset_manifest.csv` with 80 initial verified multi-angle items.
-- OpenCV validation pipeline: `ml/data_utils.py` (checks file size, dimensions, blur Laplacian variance, and darkness).
-- Model status: Pre-training (Scheduled for Phase 3).
+- Dataset manifest: `ml/data/dataset_manifest.csv` with 80 verified multi-angle items.
+- Model architecture: Multi-head ResNet18 (`EWasteClassifier` in `ml/models/model.py`) predicting category & visible condition.
+- Model weights: Saved to `ml/weights/ewaste_resnet18.pth`.
+- Test Evaluation:
+  - Held-out test samples: 20
+  - Category Accuracy: 60.00%
+  - Visible Condition Accuracy: 40.00%
+- Multi-angle Inference: `ml/inference.py` (aggregates front, rear, side, and close-up views; flags `< 0.70` confidence for human review).
 
 ### 12. Important Repository Structure and Configuration Notes
 - Target layout:
@@ -100,19 +105,15 @@ An end-to-end e-waste management platform enabling customers to submit e-waste d
 ### 15. Tests Executed and Their Actual Results
 - Environment check (`python 3.12.10`, `node v24.20.0`, `npm 11.19.0`): Passed.
 - Dataset protocol & validation tests (`ml/test_dataset.py`): 3/3 tests passed.
-- Backend core tests (`backend/tests/test_backend_core.py`): 3/3 tests passed (health check, user registration/login/JWT auth, e-waste item submission & listing).
+- Backend core tests (`backend/tests/test_backend_core.py`): 3/3 tests passed.
+- AI/ML pipeline tests (`ml/test_pipeline.py`): 2/2 tests passed (model tensor shape verification, single image assessment, multi-angle aggregation, confidence check).
 
 ### 16. Files Created, Modified, or Removed
-- Created: `backend/requirements.txt`
-- Created: `backend/app/core/config.py`
-- Created: `backend/app/core/database.py`
-- Created: `backend/app/core/security.py`
-- Created: `backend/app/models/models.py`
-- Created: `backend/app/schemas/schemas.py`
-- Created: `backend/app/api/v1/endpoints/auth.py`
-- Created: `backend/app/api/v1/endpoints/items.py`
-- Created: `backend/app/main.py`
-- Created: `backend/tests/test_backend_core.py`
+- Created: `ml/models/model.py`
+- Created: `ml/train.py`
+- Created: `ml/evaluate.py`
+- Created: `ml/inference.py`
+- Created: `ml/test_pipeline.py`
 - Updated: `PROJECT_STATE.md`
 
 ### 17. Latest Git Commit Hash and Message

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Text, Numeric, Integer, BigInteger,
-    Boolean, DateTime, Date, ForeignKey, UniqueConstraint
+    Boolean, DateTime, Date, ForeignKey, UniqueConstraint, Index
 )
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
@@ -317,3 +317,14 @@ class MarketplaceOffer(Base):
     organization = relationship("Organization", back_populates="offers")
     pricing_rule = relationship("OrganizationPricingRule", foreign_keys=[pricing_rule_id])
     assessment = relationship("AIAssessment", foreign_keys=[assessment_id])
+
+    __table_args__ = (
+        Index(
+            "uq_active_offer_per_item_org",
+            "item_id",
+            "organization_id",
+            unique=True,
+            sqlite_where=(offer_status == "issued"),
+            postgresql_where=(offer_status == "issued")
+        ),
+    )

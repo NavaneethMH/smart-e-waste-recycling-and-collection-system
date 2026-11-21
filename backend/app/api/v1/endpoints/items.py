@@ -14,6 +14,7 @@ from backend.app.models.models import (
 from backend.app.schemas.schemas import ItemCreate, ItemResponse, MarketplaceOfferResponse, OfferSelectionRequest
 from backend.app.api.v1.endpoints.auth import get_current_user
 from backend.app.services.valuation_service import calculate_provisional_valuation, seed_default_pricing_rules
+from backend.app.services.marketplace_valuation_service import generate_marketplace_offers
 from ml.inference import EWasteInferencePipeline
 
 router = APIRouter(prefix="/items", tags=["E-Waste Workflow"])
@@ -158,13 +159,42 @@ def upload_and_assess_images(
     db.commit()
     db.refresh(assessment)
 
-    # Compute transparent provisional valuation only for non-rejected items
+    # Compute transparent provisional platform baseline valuation only for non-rejected items
     valuation = calculate_provisional_valuation(db, item, assessment)
+
+    # Generate multi-organization provisional commercial marketplace offers
+    offers = generate_marketplace_offers(db, item, assessment)
+
+    offer_responses = [
+        MarketplaceOfferResponse(
+            id=off.id,
+            item_id=off.item_id,
+            organization_id=off.organization_id,
+            pricing_rule_id=off.pricing_rule_id,
+            pricing_rule_version=off.pricing_rule_version,
+            assessment_id=off.assessment_id,
+            provisional_amount=float(off.provisional_amount),
+            calculation_breakdown=off.calculation_breakdown,
+            offer_status=off.offer_status,
+            created_at=off.created_at,
+            organization_name=off.organization.name if off.organization else None
+        )
+        for off in offers
+    ]
+
+    ref_val_dict = {
+        "id": valuation.id,
+        "item_id": valuation.item_id,
+        "provisional_amount": float(valuation.provisional_amount),
+        "valuation_status": valuation.valuation_status,
+        "source_reference": "Karnataka SPCB & Municipal Reference Baseline",
+        "valuation_notes": valuation.valuation_notes
+    }
 
     return {
         "success": True,
         "validation_outcome": ml_result.get("validation_outcome", "ACCEPTED"),
-        "message": "Images uploaded and provisional AI assessment completed.",
+        "message": "Images uploaded, AI assessment completed, and provisional offers generated.",
         "assessment": {
             "id": assessment.id,
             "predicted_category": assessment.predicted_category,
@@ -173,12 +203,9 @@ def upload_and_assess_images(
             "manual_review_required": bool(assessment.manual_review_required),
             "review_notes": assessment.review_notes
         },
-        "valuation": {
-            "id": valuation.id,
-            "provisional_amount": float(valuation.provisional_amount),
-            "valuation_status": valuation.valuation_status,
-            "valuation_notes": valuation.valuation_notes
-        }
+        "reference_valuation": ref_val_dict,
+        "valuation": ref_val_dict,  # Backward compatibility for existing clients and tests
+        "marketplace_offers": offer_responses
     }
 
 @router.post("/{item_id}/schedule-collection")

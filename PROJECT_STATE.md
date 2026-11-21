@@ -43,28 +43,33 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 14. [Marketplace Architecture Blueprint (v2.0.0)](docs/MARKETPLACE_ARCHITECTURE_BLUEPRINT.md)
 
 ### 4. Current Roadmap Status
-- **Current Phase:** **Phase 2: Database Marketplace Schema, Migrations & Organization Isolation APIs** (COMPLETED & READY FOR PHASE 3 AUTHORIZATION)
+- **Current Phase:** **Phase 3: Multi-Organization Valuation Engine & AI Assessment Integration** (COMPLETED & READY FOR PHASE 4 AUTHORIZATION)
 - **Active Git Branch:** `feature/marketplace-v2` (tracking `origin/feature/marketplace-v2`)
-- **Status:** Phase 2 complete. Implemented non-destructive additive migrations (`migrate_phase2.py`) introducing `organizations`, `organization_employees`, `organization_pricing_rules`, and `marketplace_offers`. Enforced 1:1 employee organization binding, org_admin role, versioned pricing rules, tenant isolation, and transactional customer offer selection. All 18 backend tests and 6 ML tests passing.
+- **Status:** Phase 3 complete. Implemented enterprise `MarketplaceValuationService` decoupled from the ResNet18 AI inference pipeline. Dual-engine output separates platform reference baseline valuation (`Valuation`) from verified commercial marketplace offers (`MarketplaceOffer`). Enforced database-level unique partial index for concurrency-safe idempotency, strict per_kg weight validation, explicit acquisition premium adjustment direction, and comprehensive calculation lineage. All 26 backend tests and 6 ML tests passing.
 
 ### 5. Architectural Reconciliation & Approved Key Decisions
 1. **Organization Employee Assignment (Approved & Implemented):**
    - **Decision:** Collectors are employees bound strictly 1:1 to their parent organization (`OrganizationEmployee` entity with foreign key `organization_id`), not independent freelance entities.
    - **Data Boundary:** Collectors can only access collection tasks and inspections assigned to them by their own organization.
 2. **Provisional Offer Generation (Approved with Constraints):**
-   - **Decision:** Automatic provisional offers must be generated **only** by verified, active organizations that have compatible categories and valid, active pricing configurations.
-   - **Lineage Requirement:** Every provisional offer must retain the exact `pricing_rule_version_id`, input factors, and valuation calculation breakdown used to generate it.
+   - **Decision:** Automatic provisional commercial offers are generated **only** by verified, active organizations that have compatible categories and valid, active pricing configurations. Offers are clearly designated as provisional estimates subject to physical verification and customer approval.
+   - **Lineage Requirement:** Every provisional offer retains the exact `pricing_rule_version`, inputs, acquisition incentive formula, and calculation breakdown used to generate it.
 3. **Database Migration Safety (Approved & Implemented):**
    - **Decision:** Non-destructive additive migration strategy. All existing customer accounts, e-waste submissions, purchase records, inspections, and partner handover audit history were strictly preserved. Tested against temporary copy before applying to `smart_ewaste_dev.db`.
-   - **Compatibility:** Legacy single-platform records remain intact and queryable; new tables (`organizations`, `organization_employees`, `organization_pricing_rules`, `marketplace_offers`) attach via safe nullable/foreign-key associations.
+   - **Compatibility:** Legacy single-platform records remain intact and queryable; new tables attach via safe nullable/foreign-key associations.
 4. **Phase 1.1 Semantic Validation Decisions (Completed):**
    - **Decision:** Selected Option A (Shared ResNet18 Backbone with Dedicated Binary Semantic Head). Fine-tuned backbone model selected based on empirical validation calibration ($\tau = 0.35$).
-   - **Dataset Characterization:** 96-image pilot negative benchmark created (`ml/data/distractor_manifest.csv`) across 8 classes including unsupported electronics and hard distractors. Documented explicitly as a pilot dataset pending real-world scale-up.
-   - **Backend Gating:** If `validation_outcome == 'REJECTED'`, the backend marks the submission rejected and halts valuation calculations immediately (`valuation = None`).
+   - **Dataset Characterization:** 96-image pilot negative benchmark created (`ml/data/distractor_manifest.csv`) across 8 classes including unsupported electronics and hard distractors.
+   - **Backend Gating:** If `validation_outcome == 'REJECTED'`, the backend marks the submission rejected and halts valuation calculations immediately (`reference_valuation = None, marketplace_offers = []`).
 5. **Phase 2 Tenant Isolation & Offer Selection (Completed):**
    - **Roles:** Dedicated `org_admin` role added alongside `admin`, `customer`, and `collector`.
    - **Tenant Isolation:** Enforced via `get_current_org_principal` dependency. Clients cannot access foreign organization data via URL tampering.
    - **Offer Selection:** Customer selects one offer; transaction atomically marks chosen offer `selected`, sets `Item.selected_organization_id`, and rejects competing offers.
+6. **Phase 3 Valuation Engine & Lineage Architecture (Completed):**
+   - **Separation of Concerns:** Platform regulatory baseline valuation (`pricing_rules` $\to$ `Valuation`) is strictly decoupled from commercial organization offers (`organization_pricing_rules` $\to$ `MarketplaceOffer`).
+   - **Concurrency-Safe Idempotency:** Implemented partial unique index `uq_active_offer_per_item_org` on `(item_id, organization_id)` where `offer_status == 'issued'`. Transactional fallback cleanly prevents duplicate active offers.
+   - **Weight Safeguard:** Strict per_kg enforcement. If item weight is missing or invalid, the per_kg organization offer is cleanly skipped rather than substituting quantity.
+   - **Lineage:** Immutable calculation breakdown stored in JSON format for every generated offer.
 
 ### 6. Mandatory Git, Commit and Push Policy (Section 16)
 - **Branch Protection:** Never push directly to `main`. All marketplace evolution work is isolated on `feature/marketplace-v2`.
@@ -72,10 +77,10 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 - **Safeguards:** No force-pushing, no destructive automated conflict resolution, no credential leaks, and zero modifications to unapproved scopes.
 
 ### 7. Test Suite Status
-- **Backend Test Suite (`pytest backend/tests/ -v`):** 18/18 passed (including all 6 marketplace isolation and RBAC tests)
+- **Backend Test Suite (`pytest backend/tests/ -v`):** 26/26 passed (100% pass across core, edge cases, rbac, marketplace isolation, valuation engine, and workflow integration)
 - **AI/ML Test Suite (`unittest ml/test_*.py`):** 6/6 passed
 - **Frontend Build (`npm run build`):** 2,179 modules transformed, 0 errors
 
 ### 8. Next Roadmap Task
-- Stop and wait for user's explicit authorization to begin **Phase 3: Multi-Organization Valuation Engine & AI Assessment Integration**.
-- Do NOT begin Phase 3 until explicitly authorized.
+- Stop and wait for user's explicit authorization to begin **Phase 4: Marketplace Frontend Evolution & Multi-Organization Dashboards**.
+- Do NOT begin Phase 4 until explicitly authorized.

@@ -63,6 +63,36 @@ class HealthResponse(BaseModel):
     database: str
     timestamp: datetime
 
+class ReferenceValuationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    item_id: str
+    provisional_amount: float
+    valuation_status: str
+    source_reference: Optional[str] = "Karnataka SPCB & Municipal Reference Baseline"
+    valuation_notes: Optional[str] = None
+
+class AIAssessmentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    predicted_category: str
+    visible_condition: str
+    confidence_score: float
+    manual_review_required: bool
+    review_notes: Optional[str] = None
+
+class UploadAndAssessResponse(BaseModel):
+    success: bool
+    validation_outcome: str
+    message: str
+    assessment: Optional[AIAssessmentResponse] = None
+    reference_valuation: Optional[ReferenceValuationResponse] = None
+    valuation: Optional[ReferenceValuationResponse] = None  # Backward-compatibility alias
+    marketplace_offers: List['MarketplaceOfferResponse'] = []
+    rejection_reasons: Optional[List[str]] = None
+
 # ==================== Phase 2 Marketplace Schemas ====================
 
 class OrganizationRegister(BaseModel):

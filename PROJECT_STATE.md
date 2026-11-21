@@ -43,9 +43,9 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 14. [Marketplace Architecture Blueprint (v2.0.0)](docs/MARKETPLACE_ARCHITECTURE_BLUEPRINT.md)
 
 ### 4. Current Roadmap Status
-- **Current Phase:** **Phase 1: Dataset Collection, Preparation and Unrelated-Content Calibration** (COMPLETED & READY FOR PHASE 2 AUTHORIZATION)
+- **Current Phase:** **Phase 1.1: Semantic Image-Content Validation Completion** (COMPLETED & READY FOR PHASE 2 AUTHORIZATION)
 - **Active Git Branch:** `feature/marketplace-v2` (tracking `origin/feature/marketplace-v2`)
-- **Status:** Phase 1 complete. Unrelated-content benchmark specification established (`ml/data/UNRELATED_DATASET_SPECIFICATION.md`). 3-tier validation protocol implemented in `ml/data_utils.py`. Unit tests expanded in `ml/test_dataset.py` (6/6 tests passing).
+- **Status:** Phase 1.1 complete. ResNet18 multi-head model upgraded with dedicated binary semantic gating head. Controlled fine-tuning evaluated against frozen backbone. 96-image negative distractor pilot dataset generated and perceptually deduplicated. Backend upload endpoint strictly blocks valuations for rejected content. All 12 backend tests and 6 ML tests passing.
 
 ### 5. Architectural Reconciliation & Approved Key Decisions
 1. **Organization Employee Assignment (Approved):**
@@ -57,8 +57,10 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 3. **Database Migration Safety (Approved):**
    - **Decision:** Non-destructive additive migration strategy. All existing customer accounts, e-waste submissions, purchase records, inspections, and partner handover audit history will be strictly preserved.
    - **Compatibility:** Legacy single-platform records remain intact and queryable; new tables (`organizations`, `organization_employees`, `organization_pricing_rules`, `marketplace_offers`) attach via safe nullable/foreign-key associations.
-4. **Image Content Validation Protocol (Phase 1 Approved):**
-   - **Decision:** 3-tier validation outcomes (`ACCEPTED`, `REVIEW_REQUIRED`, `REJECTED`) enforced via `evaluate_image_content_eligibility`. Distractor/unrelated objects and low confidence scores (< 0.40) trigger rejection or review flags before any valuation is processed.
+4. **Phase 1.1 Semantic Validation Decisions (Completed):**
+   - **Decision:** Selected Option A (Shared ResNet18 Backbone with Dedicated Binary Semantic Head). Fine-tuned backbone model selected based on empirical validation calibration ($\tau = 0.35$).
+   - **Dataset Characterization:** 96-image pilot negative benchmark created (`ml/data/distractor_manifest.csv`) across 8 classes including unsupported electronics and hard distractors. Documented explicitly as a pilot dataset pending real-world scale-up.
+   - **Backend Gating:** If `validation_outcome == 'REJECTED'`, the backend marks the submission rejected and halts valuation calculations immediately (`valuation = None`).
 
 ### 6. Mandatory Git, Commit and Push Policy (Section 16)
 - **Branch Protection:** Never push directly to `main`. All marketplace evolution work is isolated on `feature/marketplace-v2`.
@@ -66,8 +68,8 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 - **Safeguards:** No force-pushing, no destructive automated conflict resolution, no credential leaks, and zero modifications to unapproved scopes.
 
 ### 7. Test Suite Status
-- **Backend Test Suite (`pytest backend/tests/ -q`):** 11/11 passed
-- **AI/ML Test Suite (`unittest ml/test_*.py`):** 6/6 passed (expanded with 3-tier content eligibility tests)
+- **Backend Test Suite (`pytest backend/tests/ -q`):** 12/12 passed (including semantic rejection tests)
+- **AI/ML Test Suite (`unittest ml/test_*.py`):** 6/6 passed
 - **Frontend Build (`npm run build`):** 2,179 modules transformed, 0 errors
 
 ### 8. Next Roadmap Task

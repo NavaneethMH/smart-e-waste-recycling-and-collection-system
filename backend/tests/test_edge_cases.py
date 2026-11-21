@@ -89,8 +89,48 @@ def test_corrupt_file_upload_handling():
     )
     assert upload_res.status_code == 200
     res_data = upload_res.json()
-    # When all images fail OpenCV decode, assessment requires manual review
-    assert res_data["assessment"]["manual_review_required"] is True
+    # When corrupt files are uploaded, pipeline rejects them and prevents valuation
+    assert res_data["validation_outcome"] == "REJECTED"
+    assert res_data["success"] is False
+    assert res_data["valuation"] is None
+
+def test_unrelated_content_upload_rejection():
+    # Customer submits item and uploads an unrelated non-electronic photo (e.g. food/pet)
+    client.post("/api/v1/auth/register", json={
+        "full_name": "Unrelated Tester",
+        "email": "unrelated@example.com",
+        "password": "password123"
+    })
+    token = client.post("/api/v1/auth/login", json={
+        "email": "unrelated@example.com",
+        "password": "password123"
+    }).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    item_res = client.post("/api/v1/items/", json={
+        "item_category": "phones",
+        "item_name": "Test iPhone",
+        "quantity": 1
+    }, headers=headers)
+    item_id = item_res.json()["id"]
+
+    # Use actual non-electronic test distractor from ml/data/test/neg_food
+    distractor_path = "ml/data/test/neg_food/NEG_te_neg_food_01.jpg"
+    with open(distractor_path, "rb") as f:
+        distractor_bytes = f.read()
+
+    files = [("files", ("apple_food.jpg", distractor_bytes, "image/jpeg"))]
+    upload_res = client.post(
+        f"/api/v1/items/{item_id}/upload-and-assess",
+        files=files,
+        headers=headers
+    )
+    assert upload_res.status_code == 200
+    res_data = upload_res.json()
+    # Unrelated content must be rejected with no valuation generated
+    assert res_data["validation_outcome"] == "REJECTED"
+    assert res_data["success"] is False
+    assert res_data["valuation"] is None
 
 def test_unauthorized_inspection_attempt_by_customer():
     # Customer user attempts to perform collector inspection -> HTTP 403 Forbidden

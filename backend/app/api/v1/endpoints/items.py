@@ -125,27 +125,44 @@ def upload_and_assess_images(
     # Seed pricing rules if needed
     seed_default_pricing_rules(db)
 
-    # Run AI inference on multi-angle photos
+    # Run AI inference on multi-angle photos with quality and semantic content validation
     ml_result = inference_pipeline.assess_multi_angle_item(saved_paths)
 
+    # Strict Backend Enforcement: If images are rejected as unrelated or non-electronic,
+    # block valuation pipeline and return rejection response immediately.
+    if ml_result.get("validation_outcome") == "REJECTED":
+        item.status = "rejected"
+        db.commit()
+        return {
+            "success": False,
+            "validation_outcome": "REJECTED",
+            "message": "Submission rejected: Uploaded images contain non-electronic, unrelated, or unreadable content.",
+            "rejection_reasons": ml_result.get("rejection_reasons", ["Unrelated non-electronic content detected"]),
+            "individual_view_assessments": ml_result.get("individual_view_assessments", []),
+            "assessment": None,
+            "valuation": None
+        }
+
+    # If valid or review required, record assessment
     assessment = AIAssessment(
         item_id=item.id,
         predicted_category=ml_result.get("predicted_category", item.item_category),
         visible_condition=ml_result.get("visible_condition", "mild"),
         confidence_score=ml_result.get("confidence_score", 0.0),
         manual_review_required=ml_result.get("manual_review_required", True),
-        review_notes=f"AI inference on {len(saved_paths)} images. Multi-angle aggregation applied."
+        review_notes=f"AI inference on {len(saved_paths)} images. Outcome: {ml_result.get('validation_outcome', 'ACCEPTED')}."
     )
     db.add(assessment)
     item.status = "assessed"
     db.commit()
     db.refresh(assessment)
 
-    # Compute transparent provisional valuation
+    # Compute transparent provisional valuation only for non-rejected items
     valuation = calculate_provisional_valuation(db, item, assessment)
 
     return {
         "success": True,
+        "validation_outcome": ml_result.get("validation_outcome", "ACCEPTED"),
         "message": "Images uploaded and provisional AI assessment completed.",
         "assessment": {
             "id": assessment.id,

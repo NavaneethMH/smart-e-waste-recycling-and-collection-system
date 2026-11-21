@@ -10,13 +10,14 @@ from ml.inference import EWasteInferencePipeline
 
 class TestAIMLPipeline(unittest.TestCase):
     def test_model_forward_pass(self):
-        model = EWasteClassifier(num_categories=5, num_conditions=3, pretrained=False)
+        model = EWasteClassifier(num_categories=5, num_conditions=3, num_semantic_classes=2, pretrained=False)
         model.eval()
         dummy_input = torch.randn(2, 3, 224, 224)
-        cat_logits, cond_logits = model(dummy_input)
+        cat_logits, cond_logits, semantic_logits = model(dummy_input)
 
         self.assertEqual(cat_logits.shape, (2, 5))
         self.assertEqual(cond_logits.shape, (2, 3))
+        self.assertEqual(semantic_logits.shape, (2, 2))
 
     def test_inference_pipeline_single_and_multi_angle(self):
         pipeline = EWasteInferencePipeline(weights_path="ml/weights/ewaste_resnet18.pth")

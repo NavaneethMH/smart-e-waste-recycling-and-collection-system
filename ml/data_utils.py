@@ -45,13 +45,13 @@ def validate_image_file(image_path: str) -> Tuple[bool, str, Dict[str, any]]:
     laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
     mean_brightness = np.mean(gray)
 
-    is_blurry = laplacian_var < BLUR_LAPLACIAN_THRESHOLD
-    is_too_dark = mean_brightness < DARK_BRIGHTNESS_THRESHOLD
+    is_blurry = bool(laplacian_var < BLUR_LAPLACIAN_THRESHOLD)
+    is_too_dark = bool(mean_brightness < DARK_BRIGHTNESS_THRESHOLD)
 
     metadata = {
-        "width": w,
-        "height": h,
-        "channels": c,
+        "width": int(w),
+        "height": int(h),
+        "channels": int(c),
         "file_size_mb": round(file_size_mb, 3),
         "laplacian_var": round(float(laplacian_var), 2),
         "mean_brightness": round(float(mean_brightness), 2),

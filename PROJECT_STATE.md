@@ -43,9 +43,9 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 14. [Marketplace Architecture Blueprint (v2.0.0)](docs/MARKETPLACE_ARCHITECTURE_BLUEPRINT.md)
 
 ### 4. Current Roadmap Status
-- **Current Phase:** **Phase 0: Scope Confirmation, Architecture Audit & Marketplace Blueprint** (COMPLETED & READY FOR PHASE 1 AUTHORIZATION)
+- **Current Phase:** **Phase 1: Dataset Collection, Preparation and Unrelated-Content Calibration** (COMPLETED & READY FOR PHASE 2 AUTHORIZATION)
 - **Active Git Branch:** `feature/marketplace-v2` (tracking `origin/feature/marketplace-v2`)
-- **Status:** Phase 0 architecture blueprint completed and approved. Test suite verified. Zero unapproved code changes.
+- **Status:** Phase 1 complete. Unrelated-content benchmark specification established (`ml/data/UNRELATED_DATASET_SPECIFICATION.md`). 3-tier validation protocol implemented in `ml/data_utils.py`. Unit tests expanded in `ml/test_dataset.py` (6/6 tests passing).
 
 ### 5. Architectural Reconciliation & Approved Key Decisions
 1. **Organization Employee Assignment (Approved):**
@@ -57,6 +57,8 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 3. **Database Migration Safety (Approved):**
    - **Decision:** Non-destructive additive migration strategy. All existing customer accounts, e-waste submissions, purchase records, inspections, and partner handover audit history will be strictly preserved.
    - **Compatibility:** Legacy single-platform records remain intact and queryable; new tables (`organizations`, `organization_employees`, `organization_pricing_rules`, `marketplace_offers`) attach via safe nullable/foreign-key associations.
+4. **Image Content Validation Protocol (Phase 1 Approved):**
+   - **Decision:** 3-tier validation outcomes (`ACCEPTED`, `REVIEW_REQUIRED`, `REJECTED`) enforced via `evaluate_image_content_eligibility`. Distractor/unrelated objects and low confidence scores (< 0.40) trigger rejection or review flags before any valuation is processed.
 
 ### 6. Mandatory Git, Commit and Push Policy (Section 16)
 - **Branch Protection:** Never push directly to `main`. All marketplace evolution work is isolated on `feature/marketplace-v2`.
@@ -65,9 +67,9 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 
 ### 7. Test Suite Status
 - **Backend Test Suite (`pytest backend/tests/ -q`):** 11/11 passed
-- **AI/ML Test Suite (`unittest ml/test_*.py`):** 5/5 passed
+- **AI/ML Test Suite (`unittest ml/test_*.py`):** 6/6 passed (expanded with 3-tier content eligibility tests)
 - **Frontend Build (`npm run build`):** 2,179 modules transformed, 0 errors
 
 ### 8. Next Roadmap Task
-- Stop and wait for user's explicit authorization to begin **Phase 1: Dataset Collection, Preparation and Unrelated-Content Calibration**.
-- Do NOT begin Phase 1 or make implementation changes until explicitly authorized.
+- Stop and wait for user's explicit authorization to begin **Phase 2: Database Marketplace Schema, Migrations & Organization Isolation APIs**.
+- Do NOT begin Phase 2 or make backend database modifications until explicitly authorized.

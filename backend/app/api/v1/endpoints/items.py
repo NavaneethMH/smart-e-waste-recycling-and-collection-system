@@ -11,7 +11,10 @@ from backend.app.models.models import (
     Inspection, Purchase, HandoverRecord, User,
     MarketplaceOffer, Organization
 )
-from backend.app.schemas.schemas import ItemCreate, ItemResponse, MarketplaceOfferResponse, OfferSelectionRequest
+from backend.app.schemas.schemas import (
+    ItemCreate, ItemResponse, MarketplaceOfferResponse,
+    CustomerMarketplaceOfferResponse, OfferSelectionRequest
+)
 from backend.app.api.v1.endpoints.auth import get_current_user
 from backend.app.services.valuation_service import calculate_provisional_valuation, seed_default_pricing_rules
 from backend.app.services.marketplace_valuation_service import generate_marketplace_offers
@@ -166,18 +169,18 @@ def upload_and_assess_images(
     offers = generate_marketplace_offers(db, item, assessment)
 
     offer_responses = [
-        MarketplaceOfferResponse(
+        CustomerMarketplaceOfferResponse(
             id=off.id,
             item_id=off.item_id,
             organization_id=off.organization_id,
-            pricing_rule_id=off.pricing_rule_id,
-            pricing_rule_version=off.pricing_rule_version,
-            assessment_id=off.assessment_id,
+            organization_name=off.organization.name if off.organization else None,
+            organization_verification_status=off.organization.verification_status if off.organization else "verified",
             provisional_amount=float(off.provisional_amount),
-            calculation_breakdown=off.calculation_breakdown,
             offer_status=off.offer_status,
             created_at=off.created_at,
-            organization_name=off.organization.name if off.organization else None
+            is_conditional_estimate=bool(assessment.manual_review_required),
+            manual_review_required=bool(assessment.manual_review_required),
+            inspection_notice="Provisional commercial offer subject to physical inspection and mutual customer agreement."
         )
         for off in offers
     ]
@@ -187,7 +190,7 @@ def upload_and_assess_images(
         "item_id": valuation.item_id,
         "provisional_amount": float(valuation.provisional_amount),
         "valuation_status": valuation.valuation_status,
-        "source_reference": "Karnataka SPCB & Municipal Reference Baseline",
+        "source_reference": "Platform Reference Valuation",
         "valuation_notes": valuation.valuation_notes
     }
 
@@ -331,7 +334,7 @@ def customer_decision(
 
 # ==================== Phase 2 Marketplace Offer Endpoints ====================
 
-@router.get("/{item_id}/offers", response_model=List[MarketplaceOfferResponse])
+@router.get("/{item_id}/offers", response_model=List[CustomerMarketplaceOfferResponse])
 def get_item_offers(
     item_id: str,
     current_user: User = Depends(get_current_user),
@@ -340,6 +343,7 @@ def get_item_offers(
     """
     Customer views all marketplace offers generated for their assessed item.
     Enforces authorization: Customer can only view offers for their own item (admins permitted).
+    Confidentiality: Internal pricing rules, margins, and calculation breakdowns are strictly redacted.
     """
     item = db.query(Item).filter(Item.id == item_id).first()
     if not item:
@@ -352,19 +356,20 @@ def get_item_offers(
     results = []
     for off in offers:
         org_name = off.organization.name if off.organization else None
+        org_status = off.organization.verification_status if off.organization else "verified"
         results.append(
-            MarketplaceOfferResponse(
+            CustomerMarketplaceOfferResponse(
                 id=off.id,
                 item_id=off.item_id,
                 organization_id=off.organization_id,
-                pricing_rule_id=off.pricing_rule_id,
-                pricing_rule_version=off.pricing_rule_version,
-                assessment_id=off.assessment_id,
+                organization_name=org_name,
+                organization_verification_status=org_status,
                 provisional_amount=float(off.provisional_amount),
-                calculation_breakdown=off.calculation_breakdown,
                 offer_status=off.offer_status,
                 created_at=off.created_at,
-                organization_name=org_name
+                is_conditional_estimate=bool(off.assessment.manual_review_required) if off.assessment else False,
+                manual_review_required=bool(off.assessment.manual_review_required) if off.assessment else False,
+                inspection_notice="Provisional commercial offer subject to physical inspection and mutual customer agreement."
             )
         )
     return results

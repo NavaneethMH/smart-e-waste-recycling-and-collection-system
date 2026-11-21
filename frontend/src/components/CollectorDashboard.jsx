@@ -1,187 +1,489 @@
-import React, { useEffect, useState } from "react";
-import { apiRequest } from "../services/api";
+import React, { useEffect, useState, useCallback } from "react";
 import {
-  Truck, CheckCircle, MapPin, ClipboardCheck,
-  AlertTriangle, RefreshCw, ArrowRight
+  fetchCollectorTasks, updateTaskStatus, submitInspection, submitHandover
+} from "../services/api";
+import {
+  Truck, CheckCircle, RefreshCw,
+  ArrowRight, XCircle, ClipboardCheck, Package, MapPin
 } from "lucide-react";
 
-export default function CollectorDashboard() {
-  const [tasks, setTasks] = useState([]);
-  const [partners, setPartners] = useState([]);
-  const [loading, setLoading] = useState(true);
+/* ── Helpers ──────────────────────────────────────────────── */
+const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtDate = (s) => s ? new Date(s).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+function StatusBadge({ status }) {
+  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ")}</span>;
+}
+
+/* ── Inspection Modal (5-step) ────────────────────────────── */
+function InspectionModal({ task, onClose, onSubmitted }) {
+  const [step, setStep] = useState(1);
+  const [condition, setCondition] = useState("good");
+  const [weight, setWeight] = useState(task.weight_kg ? String(task.weight_kg) : "");
+  const [finalAmount, setFinalAmount] = useState(
+    task.provisional_amount ? String(task.provisional_amount) : ""
+  );
+  const [findings, setFindings] = useState("");
+  const [photoFile, setPhotoFile] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  // Physical Inspection Modal State
-  const [activeInspectionItem, setActiveInspectionItem] = useState(null);
-  const [inspectionCondition, setInspectionCondition] = useState("good");
-  const [finalOfferAmount, setFinalOfferAmount] = useState("");
-  const [inspectionFindings, setInspectionFindings] = useState("");
-  const [submittingInspection, setSubmittingInspection] = useState(false);
+  const isPerKg = task.rate_unit === "per_kg";
 
-  // Handover Modal State
-  const [activeHandoverItem, setActiveHandoverItem] = useState(null);
-  const [selectedPartnerId, setSelectedPartnerId] = useState("");
-  const [handoverNotes, setHandoverNotes] = useState("");
-  const [submittingHandover, setSubmittingHandover] = useState(false);
+  const handleSubmit = async () => {
+    if (isPerKg && (!weight || isNaN(parseFloat(weight)) || parseFloat(weight) <= 0)) {
+      setError("Weight is required for per-kg pricing and must be a positive number.");
+      return;
+    }
+    if (!finalAmount || isNaN(parseFloat(finalAmount))) {
+      setError("Final offer amount is required.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("inspected_condition", condition);
+      fd.append("final_amount", finalAmount);
+      fd.append("findings", findings || "Physical verification complete.");
+      if (isPerKg && weight) fd.append("weight_kg", weight);
+      if (photoFile) fd.append("photo", photoFile);
+      await submitInspection(task.item_id, fd);
+      onSubmitted();
+    } catch (err) {
+      setError(err.message);
+      setSubmitting(false);
+    }
+  };
 
-  const loadCollectorData = async () => {
+  const steps = [
+    "Device Review",
+    "Condition Assessment",
+    isPerKg ? "Weight Measurement" : "Quantity Check",
+    "Final Offer",
+    "Confirm & Submit",
+  ];
+
+  return (
+    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="insp-title">
+      <div className="modal-card" style={{ maxWidth: "520px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
+          <h3 id="insp-title" style={{ fontSize: "1.05rem" }}>
+            Physical Inspection — {task.item_name}
+          </h3>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><XCircle size={18} /></button>
+        </div>
+
+        {/* Step indicator */}
+        <div className="step-indicator">
+          {steps.map((s, i) => (
+            <React.Fragment key={s}>
+              <div
+                className={`step-dot ${i + 1 < step ? "done" : i + 1 === step ? "active" : ""}`}
+                title={s}
+                aria-label={`Step ${i + 1}: ${s}`}
+              >
+                {i + 1 < step ? <CheckCircle size={12} aria-hidden="true" /> : i + 1}
+              </div>
+              {i < steps.length - 1 && <div className={`step-line ${i + 1 < step ? "done" : ""}`} />}
+            </React.Fragment>
+          ))}
+        </div>
+
+        {error && <div className="error-badge" role="alert">{error}</div>}
+
+        {/* Step 1 — Device Review */}
+        {step === 1 && (
+          <div>
+            <p style={{ fontSize: "0.9rem", color: "var(--color-text-secondary)", marginBottom: "1rem" }}>
+              Review the customer-submitted information before beginning physical verification.
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem", marginBottom: "1rem" }}>
+              {[
+                ["Item", task.item_name],
+                ["Category", task.item_category],
+                ["Customer", task.customer_name],
+                ["Phone", task.customer_phone],
+                ["Pickup", task.pickup_address],
+                ["Requested", fmtDate(task.requested_at)],
+              ].map(([label, val]) => (
+                <div key={label} className="card" style={{ padding: "0.6rem 0.9rem" }}>
+                  <div className="stat-label">{label}</div>
+                  <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{val || "—"}</div>
+                </div>
+              ))}
+            </div>
+            {task.provisional_amount && (
+              <div className="ref-valuation-panel">
+                <div className="ref-valuation-title"><Package size={13} aria-hidden="true" /> Provisional Offer</div>
+                <div className="ref-valuation-amount">{fmt(task.provisional_amount)}</div>
+                <div className="ref-valuation-note">Reference — final amount set after inspection.</div>
+              </div>
+            )}
+            <div className="btn-row" style={{ marginTop: "0.75rem" }}>
+              <button className="secondary-btn" onClick={onClose}>Cancel</button>
+              <button className="primary-btn" style={{ marginLeft: "auto" }} onClick={() => setStep(2)}>
+                Begin Inspection <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2 — Condition */}
+        {step === 2 && (
+          <div>
+            <div className="form-group" style={{ marginBottom: "1rem" }}>
+              <label htmlFor="insp-cond">Verified Physical Condition</label>
+              <select id="insp-cond" className="form-select full-width" value={condition}
+                onChange={(e) => setCondition(e.target.value)}>
+                <option value="good">Good — Fully intact, operational</option>
+                <option value="mild">Mild — Minor cosmetic damage, functional</option>
+                <option value="damaged">Damaged — Broken components, non-functional</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="insp-photo">Inspection Photo (optional)</label>
+              <input id="insp-photo" type="file" accept="image/*" className="form-input"
+                onChange={(e) => setPhotoFile(e.target.files[0])} />
+            </div>
+            <div className="btn-row" style={{ marginTop: "1rem" }}>
+              <button className="secondary-btn" onClick={() => setStep(1)}>← Back</button>
+              <button className="primary-btn" style={{ marginLeft: "auto" }} onClick={() => setStep(3)}>
+                Next <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3 — Weight / Quantity */}
+        {step === 3 && (
+          <div>
+            {isPerKg ? (
+              <div className="form-group" style={{ marginBottom: "1rem" }}>
+                <label htmlFor="insp-weight">Measured Weight (kg) <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                <input
+                  id="insp-weight"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  className="form-input"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                  placeholder="e.g. 2.5"
+                />
+                <span style={{ fontSize: "0.72rem", color: "var(--color-text-tertiary)" }}>
+                  Required — pricing is per kg. Do not enter quantity in this field.
+                </span>
+              </div>
+            ) : (
+              <div className="alert alert-info">
+                <Package size={15} aria-hidden="true" />
+                <span>Pricing is per unit. Customer submitted quantity: <strong>{task.quantity || "—"}</strong></span>
+              </div>
+            )}
+            <div className="btn-row" style={{ marginTop: "1rem" }}>
+              <button className="secondary-btn" onClick={() => setStep(2)}>← Back</button>
+              <button
+                className="primary-btn"
+                style={{ marginLeft: "auto" }}
+                disabled={isPerKg && (!weight || parseFloat(weight) <= 0)}
+                onClick={() => setStep(4)}
+              >
+                Next <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4 — Final Offer */}
+        {step === 4 && (
+          <div>
+            <div className="form-group" style={{ marginBottom: "1rem" }}>
+              <label htmlFor="insp-amount">Final Offer Amount (₹) <span style={{ color: "var(--color-danger)" }}>*</span></label>
+              <input
+                id="insp-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                className="form-input"
+                value={finalAmount}
+                onChange={(e) => setFinalAmount(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="insp-findings">Inspection Findings &amp; Notes</label>
+              <textarea
+                id="insp-findings"
+                className="form-textarea"
+                rows={3}
+                value={findings}
+                onChange={(e) => setFindings(e.target.value)}
+                placeholder="Battery condition, screen test, internal components check, serial number…"
+              />
+            </div>
+            <div className="btn-row" style={{ marginTop: "1rem" }}>
+              <button className="secondary-btn" onClick={() => setStep(3)}>← Back</button>
+              <button
+                className="primary-btn"
+                style={{ marginLeft: "auto" }}
+                disabled={!finalAmount}
+                onClick={() => setStep(5)}
+              >
+                Next <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 5 — Confirm */}
+        {step === 5 && (
+          <div>
+            <div className="card" style={{ marginBottom: "1rem", borderColor: "rgba(5,150,105,0.4)", background: "var(--color-eco-dim)" }}>
+              <div style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-secondary)", marginBottom: "0.5rem" }}>
+                Inspection Summary
+              </div>
+              {[
+                ["Device", task.item_name],
+                ["Condition", condition],
+                ...(isPerKg ? [["Weight", `${weight} kg`]] : []),
+                ["Final Offer", fmt(finalAmount)],
+              ].map(([label, val]) => (
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.88rem" }}>
+                  <span style={{ color: "var(--color-text-secondary)" }}>{label}</span>
+                  <strong>{val}</strong>
+                </div>
+              ))}
+            </div>
+            <p className="provisional-notice" style={{ marginBottom: "1rem" }}>
+              Submitting this form records the final offer. The customer will be notified to accept or decline.
+            </p>
+            {error && <div className="error-badge" role="alert">{error}</div>}
+            <div className="btn-row">
+              <button className="secondary-btn" onClick={() => setStep(4)}>← Back</button>
+              <button
+                className="primary-btn"
+                style={{ marginLeft: "auto" }}
+                disabled={submitting}
+                onClick={handleSubmit}
+              >
+                <CheckCircle size={15} aria-hidden="true" />
+                {submitting ? "Submitting…" : "Finalise & Record"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Handover Modal ───────────────────────────────────────── */
+function HandoverModal({ task, onClose, onSubmitted }) {
+  const [partnerId, setPartnerId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  // Partners list may not be a separate API endpoint in Phase 4 scope —
+  // allow free-text partner ID entry and notes
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!partnerId.trim()) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      await submitHandover({
+        item_id: task.item_id,
+        partner_id: partnerId,
+        handover_notes: notes,
+      });
+      onSubmitted();
+    } catch (err) {
+      setError(err.message);
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="handover-title">
+      <div className="modal-card" style={{ maxWidth: "460px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
+          <h3 id="handover-title" style={{ fontSize: "1.05rem" }}>
+            Partner Handover — {task.item_name}
+          </h3>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><XCircle size={18} /></button>
+        </div>
+        <p style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)", marginBottom: "1rem" }}>
+          Log physical handover to a certified recycling or refurbishment partner.
+        </p>
+        {error && <div className="error-badge" role="alert">{error}</div>}
+        <form onSubmit={handleSubmit} className="auth-form">
+          <div className="form-group">
+            <label htmlFor="hov-partner">Partner Facility ID</label>
+            <input
+              id="hov-partner"
+              type="text"
+              required
+              className="form-input"
+              value={partnerId}
+              onChange={(e) => setPartnerId(e.target.value)}
+              placeholder="Partner organisation ID or registration number"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="hov-notes">Handover Documentation Notes</label>
+            <textarea
+              id="hov-notes"
+              className="form-textarea"
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Batch number, consignment ID, seal status, weight…"
+            />
+          </div>
+          <div className="btn-row" style={{ marginTop: "0.5rem" }}>
+            <button type="submit" className="primary-btn full-width" disabled={submitting}>
+              {submitting ? "Recording…" : "Confirm Handover"}
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+            <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ── CollectorDashboard ───────────────────────────────────── */
+export default function CollectorDashboard() {
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [inspectionTask, setInspectionTask] = useState(null);
+  const [handoverTask, setHandoverTask] = useState(null);
+  const [statusUpdating, setStatusUpdating] = useState(null);
+
+  const loadTasks = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [tasksData, partnersData] = await Promise.all([
-        apiRequest("/collector/assigned-tasks"),
-        apiRequest("/collector/partners")
-      ]);
-      setTasks(tasksData);
-      setPartners(partnersData);
+      const data = await fetchCollectorTasks();
+      setTasks(Array.isArray(data) ? data : []);
     } catch (err) {
       setError(err.message || "Failed to load field tasks");
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadCollectorData();
   }, []);
 
+  useEffect(() => { loadTasks(); }, [loadTasks]);
+
   const handleStatusUpdate = async (requestId, newStatus) => {
+    setStatusUpdating(requestId);
     try {
-      await apiRequest("/collector/update-status", "POST", {
-        request_id: requestId,
-        status: newStatus
-      });
-      setTasks(tasks.map(t => t.request_id === requestId ? { ...t, status: newStatus } : t));
+      await updateTaskStatus(requestId, newStatus);
+      setTasks((prev) => prev.map((t) => t.request_id === requestId ? { ...t, status: newStatus } : t));
     } catch (err) {
-      alert("Error updating status: " + err.message);
-    }
-  };
-
-  const submitPhysicalInspection = async (e) => {
-    e.preventDefault();
-    if (!activeInspectionItem || !finalOfferAmount) return;
-    setSubmittingInspection(true);
-
-    try {
-      const formData = new FormData();
-      formData.append("inspected_condition", inspectionCondition);
-      formData.append("final_amount", finalOfferAmount);
-      formData.append("findings", inspectionFindings || "Physical verification complete.");
-
-      const res = await fetch(`http://127.0.0.1:8000/api/v1/items/${activeInspectionItem.item_id}/inspect-and-finalize`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${localStorage.getItem("ewaste_token")}`
-        },
-        body: formData
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Inspection submission failed");
-      }
-
-      alert("Physical inspection and final offer recorded!");
-      setActiveInspectionItem(null);
-      loadCollectorData();
-    } catch (err) {
-      alert("Error: " + err.message);
+      setError(err.message);
     } finally {
-      setSubmittingInspection(false);
+      setStatusUpdating(null);
     }
   };
-
-  const submitHandover = async (e) => {
-    e.preventDefault();
-    if (!activeHandoverItem || !selectedPartnerId) return;
-    setSubmittingHandover(true);
-
-    try {
-      await apiRequest("/collector/partner-handover", "POST", {
-        item_id: activeHandoverItem.item_id,
-        partner_id: selectedPartnerId,
-        handover_notes: handoverNotes
-      });
-
-      alert("Item successfully handed over to partner facility!");
-      setActiveHandoverItem(null);
-      loadCollectorData();
-    } catch (err) {
-      alert("Error recording handover: " + err.message);
-    } finally {
-      setSubmittingHandover(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="loading-state">Loading assigned field pickups & inspections...</div>;
-  }
 
   return (
     <div className="dashboard-container">
+      {/* Header */}
       <div className="dashboard-header">
         <div>
-          <h2>Field Operations Desk (Collector)</h2>
-          <p className="subtitle">
-            Execute doorstep collections, perform physical verification, issue final pricing, and transfer to recycling partners.
+          <h2 className="dashboard-title">Field Operations Desk</h2>
+          <p className="dashboard-subtitle">
+            Execute doorstep collections, physical verification, final offers, and partner handovers.
           </p>
         </div>
-        <button className="secondary-btn" onClick={loadCollectorData}>
-          <RefreshCw size={16} /> Refresh Tasks
+        <button className="icon-btn" onClick={loadTasks} title="Refresh" aria-label="Refresh tasks">
+          <RefreshCw size={16} aria-hidden="true" />
         </button>
       </div>
 
-      {error && <div className="error-badge">{error}</div>}
+      {error && <div className="error-badge" role="alert">{error}</div>}
 
-      <div className="items-table-card">
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Item Name</th>
-              <th>Customer Contact</th>
-              <th>Pickup Address</th>
-              <th>Provisional Price</th>
-              <th>Pickup Status</th>
-              <th>Update Status</th>
-              <th>Field Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tasks.length === 0 ? (
+      {loading && (
+        <div className="items-table-card">
+          {[1, 2].map((i) => (
+            <div key={i} style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--color-border-subtle)" }}>
+              <div className="skeleton" style={{ height: "16px", width: "55%", marginBottom: "6px" }} />
+              <div className="skeleton" style={{ height: "12px", width: "35%" }} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!loading && tasks.length === 0 && (
+        <div className="empty-state">
+          <Truck size={48} className="empty-icon" aria-hidden="true" />
+          <h3>No collection tasks assigned</h3>
+          <p>Your assigned pickup requests will appear here. Check back after a dispatcher assigns a task.</p>
+        </div>
+      )}
+
+      {!loading && tasks.length > 0 && (
+        <div className="table-wrap items-table-card">
+          <table className="items-table" aria-label="Assigned collection tasks">
+            <thead>
               <tr>
-                <td colSpan={7} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
-                  No collection requests currently assigned to your profile. Check back shortly.
-                </td>
+                <th scope="col">Item</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Address</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col">Update Status</th>
+                <th scope="col">Actions</th>
               </tr>
-            ) : (
-              tasks.map((task) => (
+            </thead>
+            <tbody>
+              {tasks.map((task) => (
                 <tr key={task.request_id}>
                   <td>
                     <strong>{task.item_name}</strong>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{task.item_category}</div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
+                      {task.item_category}
+                    </div>
                   </td>
                   <td>
                     <div>{task.customer_name}</div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{task.customer_phone}</div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
+                      {task.customer_phone}
+                    </div>
                   </td>
-                  <td style={{ maxWidth: "200px" }}>{task.pickup_address}</td>
+                  <td style={{ maxWidth: "180px" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "4px" }}>
+                      <MapPin size={12} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
+                      <span style={{ fontSize: "0.82rem" }}>{task.pickup_address}</span>
+                    </div>
+                  </td>
                   <td>
                     {task.final_offer_amount ? (
-                      <span style={{ color: "#10b981", fontWeight: 600 }}>₹{task.final_offer_amount.toFixed(2)} (Final)</span>
+                      <div>
+                        <span className="amount" style={{ fontSize: "0.9rem" }}>{fmt(task.final_offer_amount)}</span>
+                        <div style={{ fontSize: "0.68rem", color: "var(--color-eco-accent)", fontWeight: 600 }}>FINAL</div>
+                      </div>
                     ) : task.provisional_amount ? (
-                      <span>₹{task.provisional_amount.toFixed(2)} (Prov)</span>
-                    ) : (
-                      "N/A"
-                    )}
+                      <div>
+                        <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600 }}>{fmt(task.provisional_amount)}</span>
+                        <div style={{ fontSize: "0.68rem", color: "var(--color-text-tertiary)" }}>PROVISIONAL</div>
+                      </div>
+                    ) : "—"}
                   </td>
-                  <td>
-                    <span className={`status-badge status-${task.status}`}>{task.status}</span>
-                  </td>
+                  <td><StatusBadge status={task.status} /></td>
                   <td>
                     <select
                       className="role-select"
                       value={task.status}
+                      disabled={statusUpdating === task.request_id}
                       onChange={(e) => handleStatusUpdate(task.request_id, e.target.value)}
+                      aria-label="Update task status"
                     >
                       <option value="assigned">Assigned</option>
                       <option value="in_transit">In Transit</option>
@@ -190,134 +492,46 @@ export default function CollectorDashboard() {
                     </select>
                   </td>
                   <td>
-                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                    <div className="btn-row">
                       <button
                         className="secondary-btn"
-                        style={{ padding: "0.25rem 0.5rem", fontSize: "0.75rem" }}
-                        onClick={() => {
-                          setActiveInspectionItem(task);
-                          setFinalOfferAmount(task.provisional_amount || "");
-                        }}
+                        style={{ padding: "3px 10px", fontSize: "0.78rem" }}
+                        onClick={() => setInspectionTask(task)}
+                        aria-label={`Inspect ${task.item_name}`}
                       >
-                        <ClipboardCheck size={14} /> Inspect
+                        <ClipboardCheck size={13} aria-hidden="true" /> Inspect
                       </button>
                       <button
                         className="primary-btn"
-                        style={{ padding: "0.25rem 0.5rem", fontSize: "0.75rem" }}
-                        onClick={() => setActiveHandoverItem(task)}
+                        style={{ padding: "3px 10px", fontSize: "0.78rem" }}
+                        onClick={() => setHandoverTask(task)}
+                        aria-label={`Handover ${task.item_name}`}
                       >
-                        <ArrowRight size={14} /> Handover
+                        <ArrowRight size={13} aria-hidden="true" /> Handover
                       </button>
                     </div>
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Physical Inspection Modal */}
-      {activeInspectionItem && (
-        <div className="auth-overlay">
-          <div className="auth-card" style={{ maxWidth: "500px" }}>
-            <h3>Physical Inspection: {activeInspectionItem.item_name}</h3>
-            <p className="auth-subtitle">Verify device condition and set final purchase offer.</p>
-            <form onSubmit={submitPhysicalInspection} className="auth-form">
-              <div className="form-group">
-                <label>Verified Physical Condition</label>
-                <select
-                  className="role-select full-width"
-                  value={inspectionCondition}
-                  onChange={(e) => setInspectionCondition(e.target.value)}
-                >
-                  <option value="good">Good (Fully Intact)</option>
-                  <option value="mild">Mild (Minor cosmetic scratches)</option>
-                  <option value="damaged">Damaged (Broken screen/chassis)</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label>Final Offer Amount (₹)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={finalOfferAmount}
-                  onChange={(e) => setFinalOfferAmount(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Inspection Findings & Notes</label>
-                <textarea
-                  className="form-textarea"
-                  rows={3}
-                  value={inspectionFindings}
-                  onChange={(e) => setInspectionFindings(e.target.value)}
-                  placeholder="Battery condition, screen test, internal components check..."
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-                <button type="submit" className="primary-btn full-width" disabled={submittingInspection}>
-                  {submittingInspection ? "Recording..." : "Finalize & Record Offer"}
-                </button>
-                <button type="button" className="secondary-btn" onClick={() => setActiveInspectionItem(null)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Partner Handover Modal */}
-      {activeHandoverItem && (
-        <div className="auth-overlay">
-          <div className="auth-card" style={{ maxWidth: "500px" }}>
-            <h3>Transfer to Partner: {activeHandoverItem.item_name}</h3>
-            <p className="auth-subtitle">Log physical handover to certified recycling/refurbishment partner.</p>
-            <form onSubmit={submitHandover} className="auth-form">
-              <div className="form-group">
-                <label>Select Authorized Facility</label>
-                <select
-                  className="role-select full-width"
-                  required
-                  value={selectedPartnerId}
-                  onChange={(e) => setSelectedPartnerId(e.target.value)}
-                >
-                  <option value="">Select Partner...</option>
-                  {partners.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.partner_name} ({p.partner_type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label>Handover Documentation Notes</label>
-                <textarea
-                  className="form-textarea"
-                  rows={3}
-                  value={handoverNotes}
-                  onChange={(e) => setHandoverNotes(e.target.value)}
-                  placeholder="Batch number, consignment ID, seal status..."
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-                <button type="submit" className="primary-btn full-width" disabled={submittingHandover}>
-                  {submittingHandover ? "Logging..." : "Confirm Facility Handover"}
-                </button>
-                <button type="button" className="secondary-btn" onClick={() => setActiveHandoverItem(null)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Modals */}
+      {inspectionTask && (
+        <InspectionModal
+          task={inspectionTask}
+          onClose={() => setInspectionTask(null)}
+          onSubmitted={() => { setInspectionTask(null); loadTasks(); }}
+        />
+      )}
+      {handoverTask && (
+        <HandoverModal
+          task={handoverTask}
+          onClose={() => setHandoverTask(null)}
+          onSubmitted={() => { setHandoverTask(null); loadTasks(); }}
+        />
       )}
     </div>
   );

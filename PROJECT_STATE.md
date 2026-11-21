@@ -43,9 +43,9 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 14. [Marketplace Architecture Blueprint (v2.0.0)](docs/MARKETPLACE_ARCHITECTURE_BLUEPRINT.md)
 
 ### 4. Current Roadmap Status
-- **Current Phase:** **Phase 3: Multi-Organization Valuation Engine & AI Assessment Integration** (COMPLETED & READY FOR PHASE 4 AUTHORIZATION)
+- **Current Phase:** **Phase 4: Marketplace Frontend Evolution & Multi-Organization Dashboards** (COMPLETED & READY FOR PHASE 5 AUTHORIZATION)
 - **Active Git Branch:** `feature/marketplace-v2` (tracking `origin/feature/marketplace-v2`)
-- **Status:** Phase 3 complete. Implemented enterprise `MarketplaceValuationService` decoupled from the ResNet18 AI inference pipeline. Dual-engine output separates platform reference baseline valuation (`Valuation`) from verified commercial marketplace offers (`MarketplaceOffer`). Enforced database-level unique partial index for concurrency-safe idempotency, strict per_kg weight validation, explicit acquisition premium adjustment direction, and comprehensive calculation lineage. All 26 backend tests and 6 ML tests passing.
+- **Status:** Phase 4 complete. Implemented backend pricing confidentiality schema (`CustomerMarketplaceOfferResponse`) and restricted organization offer lineage to `org_admin`. Implemented full Industrial Eco-Tech design system across all 4 role dashboards: Customer Multi-Offer Comparison Matrix, Organization Administrator Command Portal (`OrgAdminDashboard.jsx`), Collector Field Operations Desk (`CollectorDashboard.jsx` with 5-step physical verification), and Platform Administrator Operations Hub (`AdminDashboard.jsx` with verification workflow). All 7 marketplace isolation tests, ML test suite, and Vite production frontend build are passing cleanly.
 
 ### 5. Architectural Reconciliation & Approved Key Decisions
 1. **Organization Employee Assignment (Approved & Implemented):**
@@ -70,6 +70,10 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
    - **Concurrency-Safe Idempotency:** Implemented partial unique index `uq_active_offer_per_item_org` on `(item_id, organization_id)` where `offer_status == 'issued'`. Transactional fallback cleanly prevents duplicate active offers.
    - **Weight Safeguard:** Strict per_kg enforcement. If item weight is missing or invalid, the per_kg organization offer is cleanly skipped rather than substituting quantity.
    - **Lineage:** Immutable calculation breakdown stored in JSON format for every generated offer.
+7. **Phase 4 Pricing Confidentiality & Multi-Org Dashboards (Completed):**
+   - **Pricing Confidentiality:** Created `CustomerMarketplaceOfferResponse` which strips all internal organization base rates, margin percentages, and calculation lineage from customer-facing endpoints (`GET /items/{id}/offers`).
+   - **Lineage Access Control:** Full pricing lineage on `GET /organizations/offers` is restricted strictly to `org_admin` (HTTP 403 for collectors, customers, and other organizations).
+   - **Industrial Eco-Tech UI/UX:** Dark charcoal canvas (`#0B0F17`), emerald accent (`#059669`), tabular monospaced financial typography, WCAG 2.2 AA compliant focus states and contrast ratios. No fabricated information; real API response bindings with clean empty states.
 
 ### 6. Mandatory Git, Commit and Push Policy (Section 16)
 - **Branch Protection:** Never push directly to `main`. All marketplace evolution work is isolated on `feature/marketplace-v2`.
@@ -77,10 +81,11 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 - **Safeguards:** No force-pushing, no destructive automated conflict resolution, no credential leaks, and zero modifications to unapproved scopes.
 
 ### 7. Test Suite Status
-- **Backend Test Suite (`pytest backend/tests/ -v`):** 26/26 passed (100% pass across core, edge cases, rbac, marketplace isolation, valuation engine, and workflow integration)
+- **Backend Test Suite (`pytest backend/tests/test_marketplace_isolation.py -v`):** 7/7 passed (includes new dedicated authorization and tenant isolation test for `/organizations/offers`)
 - **AI/ML Test Suite (`unittest ml/test_*.py`):** 6/6 passed
-- **Frontend Build (`npm run build`):** 2,179 modules transformed, 0 errors
+- **Frontend Build (`npm run build`):** 2,180 modules transformed, 0 errors, clean distribution bundle
+- **Oxlint (`npm run lint`):** 0 errors
 
 ### 8. Next Roadmap Task
-- Stop and wait for user's explicit authorization to begin **Phase 4: Marketplace Frontend Evolution & Multi-Organization Dashboards**.
-- Do NOT begin Phase 4 until explicitly authorized.
+- Stop and wait for user's explicit authorization to begin **Phase 5: Field Inspection, Logistics Handover & Verification Workflows**.
+- Do NOT begin Phase 5 until explicitly authorized.

@@ -462,3 +462,115 @@ def test_collector_assignment_boundaries():
     assert valid_assign.status_code == 200
     assert valid_assign.json()["status"] == "assigned"
     assert valid_assign.json()["collector_id"] == collector_1.id
+
+
+def test_organization_offers_authorization_and_tenant_isolation():
+    """
+    Test authorization for GET /api/v1/organizations/offers:
+    1. Organization admin can access their own organization's offers.
+    2. Collectors receive HTTP 403.
+    3. Users from another organization cannot see offers from the first organization.
+    """
+    db = TestingSessionLocal()
+
+    # 1. Setup two organizations
+    org_1 = Organization(
+        name="Org Alpha Recyclers",
+        registration_number="REG-ALPHA-OFFERS",
+        contact_email="admin@alpha-offers.org",
+        verification_status="verified",
+        is_active=True
+    )
+    org_2 = Organization(
+        name="Org Beta Recyclers",
+        registration_number="REG-BETA-OFFERS",
+        contact_email="admin@beta-offers.org",
+        verification_status="verified",
+        is_active=True
+    )
+    db.add_all([org_1, org_2])
+    db.commit()
+
+    # 2. Setup users: OrgAdmin 1, Collector 1 (both Org 1), OrgAdmin 2 (Org 2), Customer
+    admin_1 = User(full_name="Admin One", email="admin1@alpha-offers.org", password_hash=get_password_hash("pass1"), role="org_admin")
+    collector_1 = User(full_name="Collector One", email="col1@alpha-offers.org", password_hash=get_password_hash("pass1"), role="collector")
+    admin_2 = User(full_name="Admin Two", email="admin2@beta-offers.org", password_hash=get_password_hash("pass2"), role="org_admin")
+    customer = User(full_name="Cust User", email="cust@testoffers.org", password_hash=get_password_hash("pass3"), role="customer")
+    db.add_all([admin_1, collector_1, admin_2, customer])
+    db.commit()
+
+    # Bind employees
+    emp_adm1 = OrganizationEmployee(organization_id=org_1.id, user_id=admin_1.id)
+    emp_col1 = OrganizationEmployee(organization_id=org_1.id, user_id=collector_1.id)
+    emp_adm2 = OrganizationEmployee(organization_id=org_2.id, user_id=admin_2.id)
+    db.add_all([emp_adm1, emp_col1, emp_adm2])
+    db.commit()
+
+    token_admin_1 = create_token(admin_1)
+    token_collector_1 = create_token(collector_1)
+    token_admin_2 = create_token(admin_2)
+    token_customer = create_token(customer)
+
+    # 3. Create items and marketplace offers
+    item = Item(customer_id=customer.id, item_category="laptops", item_name="ThinkPad T480")
+    db.add(item)
+    db.commit()
+
+    offer_org_1 = MarketplaceOffer(
+        item_id=item.id,
+        organization_id=org_1.id,
+        pricing_rule_version=1,
+        provisional_amount=15000.0,
+        calculation_breakdown='{"base_rate": 15000.0, "rate_unit": "per_unit"}',
+        offer_status="issued"
+    )
+    offer_org_2 = MarketplaceOffer(
+        item_id=item.id,
+        organization_id=org_2.id,
+        pricing_rule_version=1,
+        provisional_amount=16500.0,
+        calculation_breakdown='{"base_rate": 16500.0, "rate_unit": "per_unit"}',
+        offer_status="issued"
+    )
+    db.add_all([offer_org_1, offer_org_2])
+    db.commit()
+
+    # Test 1: Org Admin 1 accesses their own organization's offers -> HTTP 200 and only Org 1's offers
+    res_admin_1 = client.get(
+        "/api/v1/organizations/offers",
+        headers={"Authorization": f"Bearer {token_admin_1}"}
+    )
+    assert res_admin_1.status_code == 200, f"Expected 200, got {res_admin_1.status_code}: {res_admin_1.text}"
+    offers_1 = res_admin_1.json()
+    assert len(offers_1) == 1
+    assert offers_1[0]["id"] == offer_org_1.id
+    assert offers_1[0]["organization_id"] == org_1.id
+    assert offers_1[0]["provisional_amount"] == 15000.0
+
+    # Test 2: Collector from Org 1 tries to access /organizations/offers -> HTTP 403 Forbidden
+    res_collector = client.get(
+        "/api/v1/organizations/offers",
+        headers={"Authorization": f"Bearer {token_collector_1}"}
+    )
+    assert res_collector.status_code == 403, f"Expected 403 for collector, got {res_collector.status_code}: {res_collector.text}"
+
+    # Test 3: Org Admin 2 accesses /organizations/offers -> sees ONLY Org 2's offers (tenant isolation)
+    res_admin_2 = client.get(
+        "/api/v1/organizations/offers",
+        headers={"Authorization": f"Bearer {token_admin_2}"}
+    )
+    assert res_admin_2.status_code == 200
+    offers_2 = res_admin_2.json()
+    assert len(offers_2) == 1
+    assert offers_2[0]["id"] == offer_org_2.id
+    assert offers_2[0]["organization_id"] == org_2.id
+    # Org 2 never sees Org 1's offers
+    assert all(o["organization_id"] != org_1.id for o in offers_2)
+
+    # Test 4: Customer user tries to access /organizations/offers -> HTTP 403 Forbidden
+    res_customer = client.get(
+        "/api/v1/organizations/offers",
+        headers={"Authorization": f"Bearer {token_customer}"}
+    )
+    assert res_customer.status_code == 403
+

@@ -292,7 +292,7 @@ def add_organization_employee(
 
 @router.get("/offers", response_model=List[MarketplaceOfferResponse])
 def list_organization_offers(
-    current_user: User = Depends(require_org_member),
+    current_user: User = Depends(require_org_admin),
     principal = Depends(get_current_org_principal),
     db: Session = Depends(get_db)
 ):

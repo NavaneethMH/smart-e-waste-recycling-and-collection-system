@@ -90,7 +90,7 @@ class UploadAndAssessResponse(BaseModel):
     assessment: Optional[AIAssessmentResponse] = None
     reference_valuation: Optional[ReferenceValuationResponse] = None
     valuation: Optional[ReferenceValuationResponse] = None  # Backward-compatibility alias
-    marketplace_offers: List['MarketplaceOfferResponse'] = []
+    marketplace_offers: List['CustomerMarketplaceOfferResponse'] = []
     rejection_reasons: Optional[List[str]] = None
 
 # ==================== Phase 2 Marketplace Schemas ====================
@@ -177,6 +177,21 @@ class OrganizationPricingRuleResponse(BaseModel):
     effective_to: Optional[datetime | str] = None
     is_active: bool
     created_at: datetime
+
+class CustomerMarketplaceOfferResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    item_id: str
+    organization_id: str
+    organization_name: Optional[str] = None
+    organization_verification_status: Optional[str] = "verified"
+    provisional_amount: float
+    offer_status: str
+    created_at: datetime
+    is_conditional_estimate: bool = False
+    manual_review_required: bool = False
+    inspection_notice: str = "Provisional commercial offer subject to physical inspection and mutual customer agreement."
 
 class MarketplaceOfferResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

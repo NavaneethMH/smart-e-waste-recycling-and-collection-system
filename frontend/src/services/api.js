@@ -14,21 +14,11 @@ export function removeAuthToken() {
 
 export async function apiRequest(endpoint, method = "GET", data = null) {
   const token = getAuthToken();
-  const headers = {
-    "Content-Type": "application/json"
-  };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const options = {
-    method,
-    headers
-  };
-
-  if (data && method !== "GET") {
-    options.body = JSON.stringify(data);
-  }
+  const options = { method, headers };
+  if (data && method !== "GET") options.body = JSON.stringify(data);
 
   const res = await fetch(`${API_BASE}${endpoint}`, options);
   if (!res.ok) {
@@ -37,3 +27,72 @@ export async function apiRequest(endpoint, method = "GET", data = null) {
   }
   return res.json();
 }
+
+export async function apiFormRequest(endpoint, formData) {
+  const token = getAuthToken();
+  const headers = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    method: "POST",
+    headers,
+    body: formData
+  });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || `Request failed with status ${res.status}`);
+  }
+  return res.json();
+}
+
+// ── Customer ──────────────────────────────────────────────────────────────────
+export const fetchMyItems = () => apiRequest("/items/");
+export const fetchItemDetails = (itemId) => apiRequest(`/items/${itemId}`);
+export const fetchItemOffers = (itemId) => apiRequest(`/items/${itemId}/offers`);
+export const selectOffer = (itemId, offerId) =>
+  apiRequest(`/items/${itemId}/select-offer`, "POST", { offer_id: offerId });
+export const scheduleCollection = (itemId, formData) =>
+  apiFormRequest(`/items/${itemId}/schedule-collection`, formData);
+export const customerDecision = (itemId, approved) => {
+  const fd = new FormData();
+  fd.append("approved", approved);
+  return apiFormRequest(`/items/${itemId}/customer-decision`, fd);
+};
+
+// ── Organization Admin ────────────────────────────────────────────────────────
+export const fetchOrgProfile = () => apiRequest("/organizations/me");
+export const fetchOrgPricingRules = () => apiRequest("/organizations/pricing-rules");
+export const createPricingRule = (payload) =>
+  apiRequest("/organizations/pricing-rules", "POST", payload);
+export const fetchOrgEmployees = () => apiRequest("/organizations/employees");
+export const addEmployee = (payload) =>
+  apiRequest("/organizations/employees", "POST", payload);
+export const fetchOrgOffers = () => apiRequest("/organizations/offers");
+export const assignCollector = (collectionRequestId, collectorUserId) =>
+  apiRequest("/organizations/assign-collector", "POST", {
+    collection_request_id: collectionRequestId,
+    collector_user_id: collectorUserId
+  });
+
+// ── Collector ─────────────────────────────────────────────────────────────────
+export const fetchCollectorTasks = () => apiRequest("/collector/assigned-tasks");
+export const updateTaskStatus = (requestId, newStatus) =>
+  apiRequest("/collector/update-status", "POST", { request_id: requestId, status: newStatus });
+export const submitInspection = (itemId, formData) =>
+  apiFormRequest(`/items/${itemId}/inspect-and-finalize`, formData);
+export const submitHandover = (payload) =>
+  apiRequest("/collector/partner-handover", "POST", payload);
+
+// ── Platform Admin ────────────────────────────────────────────────────────────
+export const fetchAdminStats = () => apiRequest("/admin/stats");
+export const fetchAllOrganizations = () => apiRequest("/organizations/");
+export const updateOrgVerification = (orgId, status) =>
+  apiRequest(`/organizations/${orgId}/verification`, "PATCH", { verification_status: status });
+// Legacy admin endpoints preserved
+export const fetchAdminUsers = () => apiRequest("/admin/users");
+export const fetchAdminItems = () => apiRequest("/items/");
+export const fetchAdminCollectors = () => apiRequest("/admin/collectors");
+export const fetchAdminCollectionRequests = () => apiRequest("/admin/collection-requests");
+export const fetchAdminHandovers = () => apiRequest("/admin/handovers");
+export const updateUserRole = (userId, role) =>
+  apiRequest(`/admin/users/${userId}/role`, "PATCH", { role });

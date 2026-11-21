@@ -8,9 +8,10 @@ from backend.app.core.database import get_db
 from backend.app.core.config import settings
 from backend.app.models.models import (
     Item, ItemImage, AIAssessment, Valuation, CollectionRequest,
-    Inspection, Purchase, HandoverRecord, User
+    Inspection, Purchase, HandoverRecord, User,
+    MarketplaceOffer, Organization
 )
-from backend.app.schemas.schemas import ItemCreate, ItemResponse
+from backend.app.schemas.schemas import ItemCreate, ItemResponse, MarketplaceOfferResponse, OfferSelectionRequest
 from backend.app.api.v1.endpoints.auth import get_current_user
 from backend.app.services.valuation_service import calculate_provisional_valuation, seed_default_pricing_rules
 from ml.inference import EWasteInferencePipeline
@@ -299,3 +300,111 @@ def customer_decision(
             "purchase_status": purchase.purchase_status
         }
     }
+
+
+# ==================== Phase 2 Marketplace Offer Endpoints ====================
+
+@router.get("/{item_id}/offers", response_model=List[MarketplaceOfferResponse])
+def get_item_offers(
+    item_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Customer views all marketplace offers generated for their assessed item.
+    Enforces authorization: Customer can only view offers for their own item (admins permitted).
+    """
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+
+    if current_user.role != "admin" and item.customer_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    offers = db.query(MarketplaceOffer).filter(MarketplaceOffer.item_id == item_id).all()
+    results = []
+    for off in offers:
+        org_name = off.organization.name if off.organization else None
+        results.append(
+            MarketplaceOfferResponse(
+                id=off.id,
+                item_id=off.item_id,
+                organization_id=off.organization_id,
+                pricing_rule_id=off.pricing_rule_id,
+                pricing_rule_version=off.pricing_rule_version,
+                assessment_id=off.assessment_id,
+                provisional_amount=float(off.provisional_amount),
+                calculation_breakdown=off.calculation_breakdown,
+                offer_status=off.offer_status,
+                created_at=off.created_at,
+                organization_name=org_name
+            )
+        )
+    return results
+
+
+@router.post("/{item_id}/select-offer")
+def select_marketplace_offer(
+    item_id: str,
+    selection: OfferSelectionRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Customer transactionally selects an organization offer for their e-waste item.
+    1. Validates that the item belongs to the customer.
+    2. Validates that the selected offer exists, belongs to the item, and is in 'issued' status.
+    3. Transactionally updates:
+       - selected offer -> 'selected'
+       - all competing offers for this item -> 'rejected'
+       - Item.selected_organization_id -> offer.organization_id
+       - Item.status -> 'offer_selected'
+    """
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+
+    if item.customer_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    offer = db.query(MarketplaceOffer).filter(
+        MarketplaceOffer.id == selection.offer_id,
+        MarketplaceOffer.item_id == item_id
+    ).first()
+
+    if not offer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Marketplace offer not found for this item")
+
+    if offer.offer_status != "issued":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot select offer in status '{offer.offer_status}'"
+        )
+
+    # Begin transactional update
+    offer.offer_status = "selected"
+    item.selected_organization_id = offer.organization_id
+    item.status = "offer_selected"
+
+    # Mark all competing offers as rejected
+    competing_offers = db.query(MarketplaceOffer).filter(
+        MarketplaceOffer.item_id == item_id,
+        MarketplaceOffer.id != offer.id
+    ).all()
+
+    for comp in competing_offers:
+        if comp.offer_status == "issued":
+            comp.offer_status = "rejected"
+
+    db.commit()
+    db.refresh(offer)
+    db.refresh(item)
+
+    return {
+        "success": True,
+        "message": "Marketplace offer selected successfully",
+        "selected_offer_id": offer.id,
+        "organization_id": offer.organization_id,
+        "item_status": item.status
+    }
+

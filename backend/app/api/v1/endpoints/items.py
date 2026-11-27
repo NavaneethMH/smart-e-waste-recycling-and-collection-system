@@ -149,13 +149,26 @@ def upload_and_assess_images(
         }
 
     # If valid or review required, record assessment
+    predicted_cat = ml_result.get("predicted_category", item.item_category)
+    ai_conf = ml_result.get("confidence_score", 0.0)
+    manual_review = ml_result.get("manual_review_required", False)
+
+    # Category Consistency Safeguard:
+    # If the user-declared item_category conflicts with the predicted category,
+    # prevent silent high-confidence misclassifications from proceeding unflagged.
+    # Set manual_review_required to True and document the discrepancy.
+    discrepancy_note = ""
+    if item.item_category and predicted_cat != item.item_category:
+        manual_review = True
+        discrepancy_note = f" Category discrepancy flagged: declared '{item.item_category}' vs AI predicted '{predicted_cat}' (confidence: {ai_conf:.4f}). Manual verification required."
+
     assessment = AIAssessment(
         item_id=item.id,
-        predicted_category=ml_result.get("predicted_category", item.item_category),
+        predicted_category=predicted_cat,
         visible_condition=ml_result.get("visible_condition", "mild"),
-        confidence_score=ml_result.get("confidence_score", 0.0),
-        manual_review_required=ml_result.get("manual_review_required", True),
-        review_notes=f"AI inference on {len(saved_paths)} images. Outcome: {ml_result.get('validation_outcome', 'ACCEPTED')}."
+        confidence_score=ai_conf,
+        manual_review_required=manual_review,
+        review_notes=f"AI inference on {len(saved_paths)} images. Outcome: {ml_result.get('validation_outcome', 'ACCEPTED')}.{discrepancy_note}"
     )
     db.add(assessment)
     item.status = "assessed"

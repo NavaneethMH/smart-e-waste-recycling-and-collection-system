@@ -114,9 +114,13 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 - **Status:** Stage 1 (Read-Only Audit) and Stage 2 (Dataset Acquisition & Preparation) completed in strict accordance with the approved roadmap.
 - **Stage Approval Tracker:**
   - Stage 1 (Read-only audit): **Completed & Approved** (Commit `eb95c77`)
-  - Stage 2 (Dataset acquisition & preparation): **Completed & Verified — Awaiting explicit user approval before Stage 3**
-    - Deliverable: [stage2_dataset_acquisition_report.md](file:///C:/Users/ADMIN/.gemini/antigravity/brain/b7e29c0a-c88f-4900-9970-f486da3228ae/stage2_dataset_acquisition_report.md)
-    - Dataset Inventory & Versioned Manifest: `ml/data/dataset_manifest_v2.csv` (300 unique images across 5 balanced categories from GIZ CC-BY 4.0 and TrashBox research sources; 0 exact duplicates, 0 perceptual near-duplicates, 0 cross-split leakage; 70/15/15 partitions with locked test split).
+  - Stage 2 (Dataset acquisition & preparation): **Completed, Audited & Corrective Provenance Synchronized (v2.1) — Awaiting explicit user approval before Stage 3**
+    - Deliverables:
+      - Artifact Report: [stage2_dataset_acquisition_report.md](file:///C:/Users/ADMIN/.gemini/antigravity/brain/b7e29c0a-c88f-4900-9970-f486da3228ae/stage2_dataset_acquisition_report.md)
+      - Manifest v2 (Preserved): `ml/data/dataset_manifest_v2.csv` (300 unique images across 5 balanced categories; 0 exact duplicates, 0 perceptual near-duplicates, 0 cross-split leakage; 70/15/15 partitions with locked test split).
+      - Corrective Manifest v2.1: `ml/data/dataset_manifest_v2_1.csv` (Preserves all 300 records while adding full upstream `source_class`, exact `source_record_id`, 175 device UUID groups with 0 cross-split leakage, explicit `angle_ground_truth_status=UNVERIFIED_DEFAULT`, and `condition_ground_truth_status=UNVERIFIED_SYNTHETIC`).
+      - Dataset Inventories: `ml/data/stage2_dataset_inventory.json` (v2.0.0) and `ml/data/stage2_dataset_inventory_v2_1.json` (v2.1.0 with IEEE FRUCT 2022 citation and license terms).
+      - Provenance Map: `ml/data/provenance_map.json`.
   - Stage 3 (Training implementation): Not started
   - Stage 4 (Local model training): Not started
   - Stage 5 (Independent evaluation): Not started

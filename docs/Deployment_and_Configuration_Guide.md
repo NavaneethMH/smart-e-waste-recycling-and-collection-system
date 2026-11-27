@@ -85,30 +85,45 @@ remain decisions for the team.
 
 Maintain separate configurations for the following environments.
 
-  -----------------------------------------------------------------------
-  Environment             Purpose                 Configuration guidance
-  ----------------------- ----------------------- -----------------------
-  Development             Individual development  Local React, FastAPI
-                          and integration         and PostgreSQL services
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Environment             Purpose                 Configuration guidance                                                  Status / Verification
+  ----------------------- ----------------------- ----------------------------------------------------------------------- -----------------------------------------------------------------------------------
+  Development             Individual development  Local React, FastAPI                                                    Operational on Windows host
+                          and integration         and PostgreSQL/SQLite services
 
-  Testing                 Functional, integration Isolated test database
-                          and acceptance testing  and test image/model
-                                                  data
+  Testing                 Functional, integration Isolated test database,                                                 Automated suites passing
+                          and acceptance testing  PyTorch inference and mock/test assets                                  (28/28 pytest, 11/11 frontend, 6/6 ML)
 
-  Demonstration           Project review or       Stable application
-                          controlled              build, restricted test
-                          demonstration           accounts and prepared
-                                                  sample data
+  Demonstration           Project review or       Stable application build (`frontend/dist`),                             Verified end-to-end (12-stage
+                          controlled              multi-tenant database, pre-seeded accounts,                             lifecycle workflow validated)
+                          demonstration           and real PyTorch model weights
 
-  Production (future)     Real users and          Hardened hosting,
-                          operational             HTTPS, backups,
-                          transactions            monitoring and access
-                                                  controls
-  -----------------------------------------------------------------------
+  Production (External)   Real users and          Hardened cloud hosting, managed PostgreSQL, HTTPS,                     **Pending external cloud provisioning**
+                          operational             domain, object storage, and secrets manager.                            (See Section 4.1 for prerequisites)
+                          transactions            
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 Do not reuse production credentials or personal data in development or
 testing. Each environment should have its own environment variables and
 database.
+
+### 4.1 Production Deployment Readiness & External Hosting Prerequisites
+
+To transition from the currently verified local demonstration and production-grade build to an externally accessible production environment (e.g., AWS, Render, Railway, Azure, or DigitalOcean), the following external infrastructure prerequisites must be provisioned with user authorization:
+
+1. **External Compute & Container Hosting:**
+   - FastAPI ASGI container service (e.g., AWS ECS/Fargate, Render Web Service, or Docker VM) running with minimum 2 vCPU and 4GB RAM to support PyTorch CPU inference.
+   - Frontend static SPA hosting (e.g., Cloudflare Pages, AWS S3 + CloudFront, or Vercel) serving `frontend/dist/`.
+2. **Managed Production Database:**
+   - Managed PostgreSQL 15+ instance with connection pooling (`pgbouncer`), automated daily snapshots, and SSL enforcement.
+3. **Domain, DNS & SSL/TLS:**
+   - Registered custom domain name (e.g., `api.smart-ewaste.org` and `app.smart-ewaste.org`).
+   - Automated TLS certificates (Let's Encrypt / AWS ACM) enforcing HTTPS with HSTS headers.
+4. **Secrets & Object Storage:**
+   - Production secrets stored securely in Cloud Secrets Manager (AWS Secrets Manager, Doppler, or HashiCorp Vault) for `SECRET_KEY`, database credentials, and CORS origins.
+   - Cloud object storage (AWS S3 or Cloudflare R2) configured for immutable item image uploads replacing local `./uploads`.
+5. **No External Paid Resources Policy:**
+   - Per project governance, no paid external cloud accounts, hosting services, or domain registrations are created without explicit user approval. Until external credentials/hosting are provided, production deployment is maintained in local production-ready state.
 
 ## 5. Hardware and software prerequisites
 

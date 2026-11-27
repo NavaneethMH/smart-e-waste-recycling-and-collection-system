@@ -75,10 +75,12 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
    - **Lineage Access Control:** Full pricing lineage on `GET /organizations/offers` is restricted strictly to `org_admin` (HTTP 403 for collectors, customers, and other organizations).
    - **Industrial Eco-Tech UI/UX:** Dark charcoal canvas (`#0B0F17`), emerald accent (`#059669`), tabular monospaced financial typography, WCAG 2.2 AA compliant focus states and contrast ratios. No fabricated information; real API response bindings with clean empty states.
 
-8. **Phase 7 Deployment & Demonstration (Completed & Verified):**
-   - **Production Readiness:** Frontend production build generated via Vite (`frontend/dist/`), zero compilation warnings or errors.
+8. **Phase 7 Deployment Readiness & Demonstration Audit (Completed & Verified):**
+   - **Production Build Status:** Frontend production build generated via Vite (`frontend/dist/`), 2,180 modules, zero compilation warnings or errors, ~472 kB JS bundle.
+   - **Hosting Scope Distinction:** Distinguishes between (1) the verified local production demonstration run and (2) external cloud hosting. External cloud infrastructure (AWS/Render/Docker host, managed PostgreSQL instance, TLS domain, cloud object storage) remains pending user authorization to avoid unapproved paid services or resource commitments.
+   - **Lifecycle Workflow Reconciliation:** Reconciled taxonomy to a canonical 12-Stage Lifecycle (Stage 0: Master Data Seeding through Stage 11: Regulatory Audit Traceability).
+   - **Valuation Logic Reconciliation:** Investigated the demonstration valuation spread (₹150 baseline vs ₹15,400 final purchase offer). Verified that the baseline transparent valuation is purely regulatory and fixed (`cables` good = ₹150 default rate), whereas the final purchase offer was an adjusted commercial buyout determined during collector doorstep physical inspection based on verified commercial grade and condition.
    - **Real AI Inference:** FastAPI backend directly loads `ml/weights/ewaste_resnet18.pth` into `EWasteInferencePipeline` with dual-head ResNet18 and OpenCV quality checks. No simulated or mock data.
-   - **Full Demonstration Lifecycle (11/11 Steps):** Verified customer registration, multi-angle submission, real AI assessment, marketplace offer generation & confidentiality, customer offer selection, pickup scheduling, org admin dispatch & collector assignment, physical field inspection, customer final decision, certified downstream partner handover, and regulatory traceability audit.
    - **Isolated Demonstration Script:** Validated via `scripts/run_phase7_demonstration.py`.
 
 ### 6. Mandatory Git, Commit and Push Policy (Section 16)

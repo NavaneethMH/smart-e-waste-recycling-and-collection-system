@@ -153,14 +153,16 @@ def upload_and_assess_images(
     ai_conf = ml_result.get("confidence_score", 0.0)
     manual_review = ml_result.get("manual_review_required", False)
 
-    # Category Consistency Safeguard:
-    # If the user-declared item_category conflicts with the predicted category,
-    # prevent silent high-confidence misclassifications from proceeding unflagged.
-    # Set manual_review_required to True and document the discrepancy.
+    # Customer-declared or unclassified category safeguard:
+    # 1. If declared category differs from AI predicted category -> flag discrepancy & manual review.
+    # 2. If no declared category exists and model confidence is below strict acceptance or unverified -> flag manual review.
     discrepancy_note = ""
     if item.item_category and predicted_cat != item.item_category:
         manual_review = True
         discrepancy_note = f" Category discrepancy flagged: declared '{item.item_category}' vs AI predicted '{predicted_cat}' (confidence: {ai_conf:.4f}). Manual verification required."
+    elif not item.item_category:
+        manual_review = True
+        discrepancy_note = " No customer category declared. Automatic physical verification required before binding commercial valuation."
 
     assessment = AIAssessment(
         item_id=item.id,
@@ -321,6 +323,14 @@ def customer_decision(
     valuation = db.query(Valuation).filter(Valuation.item_id == item.id).first()
     if not valuation:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valuation found for item")
+
+    # Guard against premature final purchase: A conditional/provisional offer
+    # cannot be finalized as a purchase before physical inspection is completed.
+    if item.status != "inspected" and valuation.final_offer_amount is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot complete final purchase before physical inspection. Schedule collection for doorstep inspection."
+        )
 
     final_price = valuation.final_offer_amount or valuation.provisional_amount
 

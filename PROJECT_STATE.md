@@ -43,9 +43,9 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 14. [Marketplace Architecture Blueprint (v2.0.0)](docs/MARKETPLACE_ARCHITECTURE_BLUEPRINT.md)
 
 ### 4. Current Roadmap Status
-- **Current Phase:** **Phase 4: Marketplace Frontend Evolution & Multi-Organization Dashboards** (COMPLETED & READY FOR PHASE 5 AUTHORIZATION)
+- **Current Phase:** **Phase 5: End-to-End Workflow Integration** (COMPLETED & READY FOR PHASE 6 AUTHORIZATION)
 - **Active Git Branch:** `feature/marketplace-v2` (tracking `origin/feature/marketplace-v2`)
-- **Status:** Phase 4 complete. Implemented backend pricing confidentiality schema (`CustomerMarketplaceOfferResponse`) and restricted organization offer lineage to `org_admin`. Implemented full Industrial Eco-Tech design system across all 4 role dashboards: Customer Multi-Offer Comparison Matrix, Organization Administrator Command Portal (`OrgAdminDashboard.jsx`), Collector Field Operations Desk (`CollectorDashboard.jsx` with 5-step physical verification), and Platform Administrator Operations Hub (`AdminDashboard.jsx` with verification workflow). All 7 marketplace isolation tests, ML test suite, and Vite production frontend build are passing cleanly.
+- **Status:** Phase 5 complete. Integrated the full multi-organization e-waste marketplace workflow end-to-end across frontend, backend, database, and ResNet18 AI inference. Fixed `schedule_collection` in `items.py` to propagate `item.selected_organization_id` to `CollectionRequest.organization_id`, enabling tenant-isolated collector dispatch. Wired `fetchCollectorPartners` (`/collector/partners`) into `CollectorDashboard.jsx` for authorized partner handover selection. Verified with `test_multi_organization_marketplace_end_to_end_workflow` (2/2 integration tests passing), `frontend_unit_audit.test.mjs` (11/11 passing), and `vite build` (0 errors).
 
 ### 5. Architectural Reconciliation & Approved Key Decisions
 1. **Organization Employee Assignment (Approved & Implemented):**
@@ -81,18 +81,18 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 - **Safeguards:** No force-pushing, no destructive automated conflict resolution, no credential leaks, and zero modifications to unapproved scopes.
 
 ### 7. Test Suite Status
-- **Backend Test Suite (Targeted Modules via pytest):** 27/27 passed across all 6 test modules:
+- **Backend Test Suite (Targeted Modules via pytest):** 28/28 passed across all 6 test modules:
   - `test_marketplace_isolation.py`: 7/7 passed (including multi-tenant offer lineage access control)
   - `test_valuation_engine.py`: 8/8 passed
   - `test_backend_core.py`: 4/4 passed
   - `test_edge_cases.py`: 4/4 passed
   - `test_rbac.py`: 3/3 passed
-  - `test_workflow_integration.py`: 1/1 passed
+  - `test_workflow_integration.py`: 2/2 passed (legacy + full multi-organization marketplace E2E workflow)
 - **AI/ML Test Suite (`unittest ml/test_*.py`):** 6/6 passed
 - **Frontend Automated Test Suite (`node --test frontend/tests/`):** 11/11 passed
 - **Frontend Production Build (`npm run build`):** 2,180 modules transformed, 0 errors, clean distribution bundle
 - **Static Analysis / Linter (`npm run lint`):** 0 errors
 
 ### 8. Next Roadmap Task
-- Stop and wait for user's explicit authorization to begin **Phase 5: Field Inspection, Logistics Handover & Verification Workflows**.
-- Do NOT begin Phase 5 until explicitly authorized.
+- Stop and wait for user's explicit authorization to begin **Phase 6: Testing, Evaluation & Refinement**.
+- Do NOT begin Phase 6 until explicitly authorized.

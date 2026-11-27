@@ -178,7 +178,8 @@ test("Collector Dashboard physical inspection and weight enforcement contracts",
 
   // Must include partner handover
   assert.ok(collectorSrc.includes("submitHandover"), "submitHandover imported and bound");
-  assert.ok(collectorSrc.includes("Partner Facility ID"), "Partner Facility input present");
+  assert.ok(collectorSrc.includes("fetchCollectorPartners"), "fetchCollectorPartners imported and bound");
+  assert.ok(collectorSrc.includes("Authorized Partner Facility"), "Authorized Partner Facility input present");
 });
 
 test("Org Admin Dashboard pricing rules and employee binding contracts", () => {

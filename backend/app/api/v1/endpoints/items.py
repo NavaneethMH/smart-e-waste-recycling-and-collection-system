@@ -229,6 +229,7 @@ def schedule_collection(
     req = CollectionRequest(
         item_id=item.id,
         customer_id=current_user.id,
+        organization_id=item.selected_organization_id,
         pickup_address=pickup_address,
         latitude=latitude,
         longitude=longitude,

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
-  fetchCollectorTasks, updateTaskStatus, submitInspection, submitHandover
+  fetchCollectorTasks, fetchCollectorPartners, updateTaskStatus, submitInspection, submitHandover
 } from "../services/api";
 import {
   Truck, CheckCircle, RefreshCw,
@@ -280,17 +280,18 @@ function InspectionModal({ task, onClose, onSubmitted }) {
 }
 
 /* ── Handover Modal ───────────────────────────────────────── */
-function HandoverModal({ task, onClose, onSubmitted }) {
-  const [partnerId, setPartnerId] = useState("");
+function HandoverModal({ task, partners, onClose, onSubmitted }) {
+  const [partnerId, setPartnerId] = useState(partners.length > 0 ? partners[0].id : "");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  // Partners list may not be a separate API endpoint in Phase 4 scope —
-  // allow free-text partner ID entry and notes
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!partnerId.trim()) return;
+    if (!partnerId.trim()) {
+      setError("Please select an authorized partner facility.");
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -321,16 +322,33 @@ function HandoverModal({ task, onClose, onSubmitted }) {
         {error && <div className="error-badge" role="alert">{error}</div>}
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
-            <label htmlFor="hov-partner">Partner Facility ID</label>
-            <input
-              id="hov-partner"
-              type="text"
-              required
-              className="form-input"
-              value={partnerId}
-              onChange={(e) => setPartnerId(e.target.value)}
-              placeholder="Partner organisation ID or registration number"
-            />
+            <label htmlFor="hov-partner">Authorized Partner Facility</label>
+            {partners.length > 0 ? (
+              <select
+                id="hov-partner"
+                className="form-select full-width"
+                value={partnerId}
+                onChange={(e) => setPartnerId(e.target.value)}
+                required
+              >
+                <option value="">Select an authorized facility…</option>
+                {partners.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.partner_name} ({p.partner_type})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id="hov-partner"
+                type="text"
+                required
+                className="form-input"
+                value={partnerId}
+                onChange={(e) => setPartnerId(e.target.value)}
+                placeholder="Partner organisation ID or facility code"
+              />
+            )}
           </div>
           <div className="form-group">
             <label htmlFor="hov-notes">Handover Documentation Notes</label>
@@ -359,6 +377,7 @@ function HandoverModal({ task, onClose, onSubmitted }) {
 /* ── CollectorDashboard ───────────────────────────────────── */
 export default function CollectorDashboard() {
   const [tasks, setTasks] = useState([]);
+  const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [inspectionTask, setInspectionTask] = useState(null);
@@ -369,8 +388,12 @@ export default function CollectorDashboard() {
     setLoading(true);
     setError("");
     try {
-      const data = await fetchCollectorTasks();
-      setTasks(Array.isArray(data) ? data : []);
+      const [tasksData, partnersData] = await Promise.all([
+        fetchCollectorTasks(),
+        fetchCollectorPartners().catch(() => [])
+      ]);
+      setTasks(Array.isArray(tasksData) ? tasksData : []);
+      setPartners(Array.isArray(partnersData) ? partnersData : []);
     } catch (err) {
       setError(err.message || "Failed to load field tasks");
     } finally {
@@ -529,6 +552,7 @@ export default function CollectorDashboard() {
       {handoverTask && (
         <HandoverModal
           task={handoverTask}
+          partners={partners}
           onClose={() => setHandoverTask(null)}
           onSubmitted={() => { setHandoverTask(null); loadTasks(); }}
         />

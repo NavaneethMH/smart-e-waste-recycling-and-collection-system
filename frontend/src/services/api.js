@@ -76,6 +76,7 @@ export const assignCollector = (collectionRequestId, collectorUserId) =>
 
 // ── Collector ─────────────────────────────────────────────────────────────────
 export const fetchCollectorTasks = () => apiRequest("/collector/assigned-tasks");
+export const fetchCollectorPartners = () => apiRequest("/collector/partners");
 export const updateTaskStatus = (requestId, newStatus) =>
   apiRequest("/collector/update-status", "POST", { request_id: requestId, status: newStatus });
 export const submitInspection = (itemId, formData) =>

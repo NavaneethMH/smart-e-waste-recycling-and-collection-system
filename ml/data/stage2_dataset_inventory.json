@@ -1,0 +1,58 @@
+{
+  "dataset_name": "Smart_EWaste_Benchmark_v2",
+  "version": "2.0.0",
+  "created_date": "2026-11-27",
+  "total_images": 300,
+  "splits": {
+    "train": 210,
+    "val": 45,
+    "test": 45
+  },
+  "classes": {
+    "phones": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "TrashBox (NITK)"
+      ]
+    },
+    "computers": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "GIZ E-Waste Dataset"
+      ]
+    },
+    "tvs": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "GIZ E-Waste Dataset"
+      ]
+    },
+    "cables": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "TrashBox (NITK)"
+      ]
+    },
+    "appliances": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "GIZ E-Waste Dataset"
+      ]
+    }
+  }
+}

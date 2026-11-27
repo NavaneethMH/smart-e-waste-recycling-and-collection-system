@@ -110,6 +110,21 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
 - **Frontend Production Build (`npm run build`):** 2,180 modules transformed, 0 errors, clean distribution bundle
 - **Static Analysis / Linter (`npm run lint`):** 0 errors
 
-### 8. Next Roadmap Task
-- Phase 7 is fully completed, tested, and verified. Stop and wait for user's explicit instructions for Phase 8 / subsequent project finalization.
-- Do NOT begin Phase 8 until explicitly authorized.
+### 8. AI Model Improvement Roadmap Workstream (`Smart_E_Waste_AI_Model_Improvement_Roadmap.pdf`)
+- **Status:** Stage 1 (Read-Only Audit) and Stage 2 (Dataset Acquisition & Preparation) completed in strict accordance with the approved roadmap.
+- **Stage Approval Tracker:**
+  - Stage 1 (Read-only audit): **Completed & Approved** (Commit `eb95c77`)
+  - Stage 2 (Dataset acquisition & preparation): **Completed & Verified — Awaiting explicit user approval before Stage 3**
+    - Deliverable: [stage2_dataset_acquisition_report.md](file:///C:/Users/ADMIN/.gemini/antigravity/brain/b7e29c0a-c88f-4900-9970-f486da3228ae/stage2_dataset_acquisition_report.md)
+    - Dataset Inventory & Versioned Manifest: `ml/data/dataset_manifest_v2.csv` (300 unique images across 5 balanced categories from GIZ CC-BY 4.0 and TrashBox research sources; 0 exact duplicates, 0 perceptual near-duplicates, 0 cross-split leakage; 70/15/15 partitions with locked test split).
+  - Stage 3 (Training implementation): Not started
+  - Stage 4 (Local model training): Not started
+  - Stage 5 (Independent evaluation): Not started
+  - Stage 6 (Backend integration): Not started
+- **Mandatory Operating Protocol:**
+  - Locate and review `Smart_E_Waste_AI_Model_Improvement_Roadmap.pdf` before and after every stage.
+  - Strict stage approval gates: Stop execution after presenting the Roadmap Compliance Report for each stage and wait for explicit user approval before proceeding.
+
+### 9. Next Roadmap Task
+- Stop and wait for user's explicit authorization to proceed to **Stage 3: Training Implementation**.
+- Do NOT begin Stage 3 execution until explicitly authorized.

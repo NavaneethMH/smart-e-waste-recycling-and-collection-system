@@ -95,11 +95,10 @@ export default function App() {
             {/* ── Organization Administrator ───────────────────── */}
             {user.role === "org_admin" && (
               <>
-                {currentTab === "org-overview"  && <OrgAdminDashboard initialTab="overview" />}
-                {currentTab === "org-pricing"   && <OrgAdminDashboard initialTab="pricing" />}
-                {currentTab === "org-offers"    && <OrgAdminDashboard initialTab="offers" />}
-                {currentTab === "org-dispatch"  && <OrgAdminDashboard initialTab="dispatch" />}
-                {currentTab === "org-employees" && <OrgAdminDashboard initialTab="employees" />}
+                {/* One mounted dashboard, so switching sections doesn't refetch */}
+                {currentTab.startsWith("org-") && (
+                  <OrgAdminDashboard activeTab={currentTab.slice("org-".length)} />
+                )}
               </>
             )}
 

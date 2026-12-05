@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 import logging
 import shutil
 from pathlib import Path
@@ -10,7 +11,7 @@ from backend.app.core.config import settings
 from backend.app.models.models import (
     Item, ItemImage, AIAssessment, Valuation, CollectionRequest,
     Inspection, Purchase, HandoverRecord, User,
-    MarketplaceOffer, Organization
+    MarketplaceOffer, Organization, Payment, CollectorIncentive
 )
 from backend.app.schemas.schemas import (
     ItemCreate, ItemResponse, MarketplaceOfferResponse,
@@ -106,7 +107,26 @@ def list_items(
         ).distinct().all()
     else:
         items = db.query(Item).filter(Item.customer_id == current_user.id).all()
-    return items
+
+    results = []
+    for item in items:
+        data = ItemResponse.model_validate(item).model_dump()
+        payment = _item_payment(db, item.id)
+        handover = db.query(HandoverRecord).filter(
+            HandoverRecord.item_id == item.id
+        ).order_by(HandoverRecord.handed_over_at.desc()).first()
+        data["payment_status"] = payment.payment_status if payment else None
+        data["handover_status"] = handover.transfer_status if handover else None
+        results.append(data)
+    return results
+
+
+def _item_payment(db: Session, item_id: str) -> Optional[Payment]:
+    """The item's current payment (a failed attempt is ignored), if it has one."""
+    return db.query(Payment).join(Purchase, Purchase.id == Payment.purchase_id).filter(
+        Purchase.item_id == item_id,
+        Payment.payment_status != "failed"
+    ).first()
 
 @router.get("/{item_id}")
 def get_item_workflow_detail(
@@ -129,6 +149,7 @@ def get_item_workflow_detail(
     collection = db.query(CollectionRequest).filter(CollectionRequest.item_id == item.id).order_by(CollectionRequest.requested_at.desc()).first()
     inspection = db.query(Inspection).filter(Inspection.item_id == item.id).first()
     purchase = db.query(Purchase).filter(Purchase.item_id == item.id).first()
+    payment = _item_payment(db, item.id)
     handover = db.query(HandoverRecord).filter(HandoverRecord.item_id == item.id).order_by(HandoverRecord.handed_over_at.desc()).first()
 
     return {
@@ -139,6 +160,13 @@ def get_item_workflow_detail(
         "collection_request": collection,
         "inspection": inspection,
         "purchase": purchase,
+        "payment": {
+            "amount": float(payment.amount),
+            "payment_status": payment.payment_status,
+            "payment_method": payment.payment_method,
+            "transaction_reference": payment.transaction_reference,
+            "paid_at": payment.paid_at,
+        } if payment else None,
         "handover": {
             "transfer_status": handover.transfer_status,
             "handed_over_at": handover.handed_over_at,
@@ -472,18 +500,43 @@ def customer_decision(
 
     purchase = Purchase(
         item_id=item.id,
+        organization_id=item.selected_organization_id,
         agreed_amount=final_price,
         customer_approval_status="approved" if approved else "declined",
-        purchase_status="completed" if approved else "cancelled"
+        purchase_status="completed" if approved else "cancelled",
+        completed_at=datetime.now(timezone.utc) if approved else None
     )
     item.status = "completed" if approved else "cancelled"
+    db.add(purchase)
+    db.flush()  # gives the purchase its id for the payment
+
     # Close the pickup that led to this decision
-    for req in db.query(CollectionRequest).filter(
+    open_requests = db.query(CollectionRequest).filter(
         CollectionRequest.item_id == item.id,
         CollectionRequest.status.notin_(["completed", "cancelled"])
-    ).all():
+    ).all()
+    for req in open_requests:
         req.status = "completed" if approved else "cancelled"
-    db.add(purchase)
+
+    payment = None
+    incentives = []
+    if approved:
+        # What the organisation owes the customer. Pending: the app records it,
+        # it does not move money.
+        payment = Payment(purchase_id=purchase.id, amount=final_price, payment_status="pending")
+        db.add(payment)
+        # The collector who did the pickup earns the per-pickup incentive
+        for req in open_requests:
+            if req.collector_id:
+                incentive = CollectorIncentive(
+                    collector_id=req.collector_id,
+                    collection_request_id=req.id,
+                    incentive_amount=settings.COLLECTOR_INCENTIVE_PER_PICKUP,
+                    incentive_status="pending"
+                )
+                db.add(incentive)
+                incentives.append(incentive)
+
     db.commit()
     db.refresh(purchase)
     return {
@@ -494,7 +547,18 @@ def customer_decision(
             "agreed_amount": float(purchase.agreed_amount),
             "customer_approval_status": purchase.customer_approval_status,
             "purchase_status": purchase.purchase_status
-        }
+        },
+        "payment": {
+            "id": payment.id,
+            "amount": float(payment.amount),
+            "payment_method": payment.payment_method,
+            "payment_status": payment.payment_status
+        } if payment else None,
+        "collector_incentives": [
+            {"collector_id": i.collector_id, "incentive_amount": float(i.incentive_amount),
+             "incentive_status": i.incentive_status}
+            for i in incentives
+        ]
     }
 
 

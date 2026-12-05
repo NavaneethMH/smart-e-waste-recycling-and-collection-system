@@ -3,6 +3,7 @@ from typing import List, Optional
 import json
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.core.database import get_db
@@ -10,14 +11,14 @@ from backend.app.core.security import get_password_hash, create_access_token
 from backend.app.services.turnstile_service import require_turnstile
 from backend.app.models.models import (
     User, Organization, OrganizationEmployee, OrganizationPricingRule,
-    MarketplaceOffer, Item, CollectionRequest
+    MarketplaceOffer, Item, CollectionRequest, Purchase, Payment, CollectorIncentive
 )
 from backend.app.schemas.schemas import (
     OrganizationRegister, OrganizationResponse, OrganizationRegisterResponse,
     OrganizationVerificationUpdate, UserResponse,
     OrganizationEmployeeCreate, OrganizationEmployeeResponse,
     OrganizationPricingRuleCreate, OrganizationPricingRuleResponse,
-    MarketplaceOfferResponse, CollectorAssignmentRequest
+    MarketplaceOfferResponse, CollectorAssignmentRequest, MarkPaymentPaidRequest
 )
 from backend.app.api.v1.endpoints.auth import (
     get_current_user, require_admin, require_org_admin, require_org_member,
@@ -402,4 +403,145 @@ def assign_collector_to_collection_request(
         "collection_request_id": req.id,
         "collector_id": req.collector_id,
         "status": req.status
+    }
+
+
+# ------------------ Payouts: customer payments & collector incentives ------------------
+
+def _purchases_of(db: Session, organization_id: str):
+    """Purchases bought by this organization. Older purchases have no organization_id,
+    so they are matched through the organization the customer chose for the item."""
+    return db.query(Purchase).join(Item, Item.id == Purchase.item_id).filter(
+        or_(
+            Purchase.organization_id == organization_id,
+            and_(Purchase.organization_id.is_(None), Item.selected_organization_id == organization_id),
+        )
+    )
+
+
+def _active_payment(purchase: Purchase) -> Optional[Payment]:
+    return next((p for p in purchase.payments if p.payment_status != "failed"), None)
+
+
+def _payment_summary(purchase: Purchase, payment: Optional[Payment]) -> dict:
+    item = purchase.item
+    return {
+        "purchase_id": purchase.id,
+        "payment_id": payment.id if payment else None,
+        "item_id": purchase.item_id,
+        "item_name": item.item_name if item else None,
+        "customer_name": item.customer.full_name if item and item.customer else None,
+        "amount": float(payment.amount if payment else purchase.agreed_amount),
+        "payment_status": payment.payment_status if payment else "pending",
+        "payment_method": payment.payment_method if payment else None,
+        "transaction_reference": payment.transaction_reference if payment else None,
+        "paid_at": payment.paid_at if payment else None,
+        "accepted_at": purchase.completed_at,
+    }
+
+
+@router.get("/payouts")
+def list_organization_payouts(
+    current_user: User = Depends(require_org_admin),
+    principal = Depends(get_current_org_principal),
+    db: Session = Depends(get_db)
+):
+    """
+    What this organization owes: payments to customers for items it bought,
+    and incentives to its collectors for pickups that ended in a sale.
+    """
+    _, organization, _ = principal
+
+    purchases = _purchases_of(db, organization.id).filter(
+        Purchase.purchase_status == "completed"
+    ).order_by(Purchase.completed_at.desc()).all()
+    payments = [_payment_summary(p, _active_payment(p)) for p in purchases]
+
+    rows = db.query(CollectorIncentive, CollectionRequest).join(
+        CollectionRequest, CollectionRequest.id == CollectorIncentive.collection_request_id
+    ).filter(
+        CollectionRequest.organization_id == organization.id
+    ).order_by(CollectorIncentive.recorded_at.desc()).all()
+    incentives = [
+        {
+            "incentive_id": inc.id,
+            "collector_id": inc.collector_id,
+            "collector_name": req.collector.full_name if req.collector else None,
+            "item_id": req.item_id,
+            "item_name": req.item.item_name if req.item else None,
+            "amount": float(inc.incentive_amount),
+            "incentive_status": inc.incentive_status,
+            "recorded_at": inc.recorded_at,
+        }
+        for inc, req in rows
+    ]
+    return {"payments": payments, "incentives": incentives}
+
+
+@router.post("/purchases/{purchase_id}/mark-paid")
+def mark_customer_payment_paid(
+    purchase_id: str,
+    body: MarkPaymentPaidRequest,
+    current_user: User = Depends(require_org_admin),
+    principal = Depends(get_current_org_principal),
+    db: Session = Depends(get_db)
+):
+    """
+    Record that the organization has paid the customer for an item it bought.
+    The platform does not move money; this records a payment made outside it.
+    """
+    _, organization, _ = principal
+    purchase = _purchases_of(db, organization.id).filter(Purchase.id == purchase_id).first()
+    if not purchase:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase not found for your organization")
+    if purchase.purchase_status != "completed":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only an accepted purchase can be paid")
+
+    payment = _active_payment(purchase)
+    if payment and payment.payment_status == "completed":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This payment is already marked as paid")
+    if payment is None:
+        # Purchases accepted before payments were recorded have no payment row yet
+        payment = Payment(purchase_id=purchase.id, amount=purchase.agreed_amount)
+        db.add(payment)
+
+    purchase.organization_id = organization.id  # fills it in on older purchases
+    reference = (body.transaction_reference or "").strip() or None
+    payment.payment_method = body.payment_method
+    payment.transaction_reference = reference
+    payment.payment_status = "completed"
+    payment.paid_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(payment)
+    return _payment_summary(purchase, payment)
+
+
+@router.post("/incentives/{incentive_id}/mark-paid")
+def mark_collector_incentive_paid(
+    incentive_id: str,
+    current_user: User = Depends(require_org_admin),
+    principal = Depends(get_current_org_principal),
+    db: Session = Depends(get_db)
+):
+    """Record that the organization has paid a collector their pickup incentive."""
+    _, organization, _ = principal
+    row = db.query(CollectorIncentive, CollectionRequest).join(
+        CollectionRequest, CollectionRequest.id == CollectorIncentive.collection_request_id
+    ).filter(
+        CollectorIncentive.id == incentive_id,
+        CollectionRequest.organization_id == organization.id
+    ).first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incentive not found for your organization")
+    incentive, _ = row
+    if incentive.incentive_status == "paid":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This incentive is already marked as paid")
+
+    incentive.incentive_status = "paid"
+    db.commit()
+    return {
+        "incentive_id": incentive.id,
+        "collector_id": incentive.collector_id,
+        "amount": float(incentive.incentive_amount),
+        "incentive_status": incentive.incentive_status,
     }

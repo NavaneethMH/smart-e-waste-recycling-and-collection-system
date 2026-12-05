@@ -89,6 +89,15 @@ export const assignCollector = (collectionRequestId, collectorUserId) =>
     collector_user_id: collectorUserId
   });
 
+export const fetchOrgPayouts = () => apiRequest("/organizations/payouts");
+export const markPaymentPaid = (purchaseId, paymentMethod, transactionReference) =>
+  apiRequest(`/organizations/purchases/${purchaseId}/mark-paid`, "POST", {
+    payment_method: paymentMethod,
+    transaction_reference: transactionReference || null
+  });
+export const markIncentivePaid = (incentiveId) =>
+  apiRequest(`/organizations/incentives/${incentiveId}/mark-paid`, "POST");
+
 // ── Collector ─────────────────────────────────────────────────────────────────
 export const fetchCollectorTasks = () => apiRequest("/collector/assigned-tasks");
 export const fetchCollectorPartners = () => apiRequest("/collector/partners");

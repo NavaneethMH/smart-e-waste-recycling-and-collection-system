@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   fetchOrgProfile, fetchOrgPricingRules, createPricingRule,
-  fetchOrgEmployees, addEmployee, fetchOrgOffers, assignCollector
+  fetchOrgEmployees, addEmployee, fetchOrgOffers, assignCollector,
+  fetchOrgPayouts, markPaymentPaid, markIncentivePaid
 } from "../services/api";
 import {
   BarChart2, Settings, FileText, Send, UserCheck,
   CheckCircle, AlertTriangle, RefreshCw, XCircle,
-  ShieldCheck, Building2, Info, Truck
+  ShieldCheck, Building2, Info, Truck, Wallet
 } from "lucide-react";
 
 // Must match the AI model's categories (ml/inference.py): offers are matched on the predicted category.
@@ -425,6 +426,199 @@ function DispatchTab({ offers, employees, onAssigned }) {
   );
 }
 
+/* ── Payments Tab ─────────────────────────────────────────── */
+const PAYMENT_METHODS = [
+  { id: "bank_transfer", label: "Bank transfer" },
+  { id: "upi", label: "UPI" },
+  { id: "cash", label: "Cash" },
+];
+const methodLabel = (id) => PAYMENT_METHODS.find((m) => m.id === id)?.label || id;
+
+function PaidBadge({ paid }) {
+  return (
+    <span className={`status-badge ${paid ? "status-completed" : "status-pending"}`}>
+      {paid ? "Paid" : "Not paid"}
+    </span>
+  );
+}
+
+function PaymentsTab({ payouts, onPaid }) {
+  const [forms, setForms] = useState({});
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState("");
+  const { payments = [], incentives = [] } = payouts || {};
+
+  const formFor = (id) => forms[id] || { method: "bank_transfer", reference: "" };
+  const setForm = (id, patch) => setForms({ ...forms, [id]: { ...formFor(id), ...patch } });
+
+  const run = async (key, action) => {
+    setBusy(key);
+    setError("");
+    try {
+      await action();
+      onPaid();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const owedCustomers = payments.filter((p) => p.payment_status !== "completed");
+  const owedCollectors = incentives.filter((i) => i.incentive_status !== "paid");
+  const sum = (rows) => rows.reduce((t, r) => t + r.amount, 0);
+
+  return (
+    <div>
+      <p className="tab-intro" style={{ color: "var(--color-text-secondary)", marginBottom: "1rem" }}>
+        Pay customers and collectors the usual way (bank transfer, UPI or cash), then record it here.
+        The app doesn't send money itself.
+      </p>
+      {error && <div className="error-badge" role="alert">{error}</div>}
+
+      <div className="section-title">
+        <Wallet size={18} aria-hidden="true" /> Customers
+        {owedCustomers.length > 0 && <> ({fmt(sum(owedCustomers))} still to pay)</>}
+      </div>
+      {payments.length === 0 ? (
+        <div className="empty-state">
+          <Wallet size={40} className="empty-icon" aria-hidden="true" />
+          <h3>Nothing to pay yet</h3>
+          <p>An item shows up here once its customer accepts your final offer.</p>
+        </div>
+      ) : (
+        <div className="table-wrap items-table-card">
+          <table className="items-table" aria-label="Payments to customers">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col">Record payment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((p) => {
+                const paid = p.payment_status === "completed";
+                const f = formFor(p.purchase_id);
+                return (
+                  <tr key={p.purchase_id}>
+                    <td>
+                      <strong>{p.item_name || "—"}</strong>
+                      <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
+                        {p.customer_name || "Customer"}{p.accepted_at && <>, accepted {fmtDate(p.accepted_at)}</>}
+                      </div>
+                    </td>
+                    <td><span className="amount">{fmt(p.amount)}</span></td>
+                    <td><PaidBadge paid={paid} /></td>
+                    <td>
+                      {paid ? (
+                        <div style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>
+                          {methodLabel(p.payment_method)} on {fmtDate(p.paid_at)}
+                          {p.transaction_reference && <div>Ref. {p.transaction_reference}</div>}
+                        </div>
+                      ) : (
+                        <div className="btn-row">
+                          <select
+                            className="role-select"
+                            value={f.method}
+                            onChange={(e) => setForm(p.purchase_id, { method: e.target.value })}
+                            aria-label={`Payment method for ${p.item_name}`}
+                          >
+                            {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                          </select>
+                          {f.method !== "cash" && (
+                            <input
+                              type="text"
+                              className="role-select"
+                              maxLength={100}
+                              placeholder="Reference (optional)"
+                              value={f.reference}
+                              onChange={(e) => setForm(p.purchase_id, { reference: e.target.value })}
+                              aria-label={`Transaction reference for ${p.item_name}`}
+                              style={{ width: "11rem" }}
+                            />
+                          )}
+                          <button
+                            className="primary-btn"
+                            style={{ padding: "4px 12px", fontSize: "0.8rem" }}
+                            disabled={busy === p.purchase_id}
+                            onClick={() => run(p.purchase_id, () => markPaymentPaid(
+                              p.purchase_id, f.method, f.method === "cash" ? null : f.reference.trim()
+                            ))}
+                          >
+                            {busy === p.purchase_id ? "Saving…" : "Mark as paid"}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="section-title" style={{ marginTop: "1.5rem" }}>
+        <Truck size={18} aria-hidden="true" /> Collectors
+        {owedCollectors.length > 0 && <> ({fmt(sum(owedCollectors))} still to pay)</>}
+      </div>
+      {incentives.length === 0 ? (
+        <div className="empty-state">
+          <Truck size={40} className="empty-icon" aria-hidden="true" />
+          <h3>No collector incentives yet</h3>
+          <p>A collector earns an incentive when a customer accepts after their pickup.</p>
+        </div>
+      ) : (
+        <div className="table-wrap items-table-card">
+          <table className="items-table" aria-label="Collector incentives">
+            <thead>
+              <tr>
+                <th scope="col">Collector</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col">Record payment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {incentives.map((i) => {
+                const paid = i.incentive_status === "paid";
+                return (
+                  <tr key={i.incentive_id}>
+                    <td>
+                      <strong>{i.collector_name || "—"}</strong>
+                      <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
+                        Pickup of {i.item_name || "an item"}, {fmtDate(i.recorded_at)}
+                      </div>
+                    </td>
+                    <td><span className="amount">{fmt(i.amount)}</span></td>
+                    <td><PaidBadge paid={paid} /></td>
+                    <td>
+                      {paid ? (
+                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-tertiary)" }}>—</span>
+                      ) : (
+                        <button
+                          className="primary-btn"
+                          style={{ padding: "4px 12px", fontSize: "0.8rem" }}
+                          disabled={busy === i.incentive_id}
+                          onClick={() => run(i.incentive_id, () => markIncentivePaid(i.incentive_id))}
+                        >
+                          {busy === i.incentive_id ? "Saving…" : "Mark as paid"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── Employees Tab ────────────────────────────────────────── */
 function EmployeesTab({ employees, onEmployeeAdded }) {
   const [showAdd, setShowAdd] = useState(false);
@@ -553,6 +747,7 @@ export default function OrgAdminDashboard({ activeTab = "overview" }) {
   const [rules, setRules] = useState([]);
   const [offers, setOffers] = useState([]);
   const [employees, setEmployees] = useState([]);
+  const [payouts, setPayouts] = useState({ payments: [], incentives: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -560,16 +755,18 @@ export default function OrgAdminDashboard({ activeTab = "overview" }) {
     setLoading(true);
     setError("");
     try {
-      const [prof, rulesData, offersData, empsData] = await Promise.all([
+      const [prof, rulesData, offersData, empsData, payoutsData] = await Promise.all([
         fetchOrgProfile(),
         fetchOrgPricingRules(),
         fetchOrgOffers(),
         fetchOrgEmployees(),
+        fetchOrgPayouts(),
       ]);
       setProfile(prof);
       setRules(Array.isArray(rulesData) ? rulesData : []);
       setOffers(Array.isArray(offersData) ? offersData : []);
       setEmployees(Array.isArray(empsData) ? empsData : []);
+      setPayouts(payoutsData || { payments: [], incentives: [] });
     } catch (err) {
       setError(err.message || "Failed to load organisation data");
     } finally {
@@ -586,6 +783,7 @@ export default function OrgAdminDashboard({ activeTab = "overview" }) {
     pricing: "Pricing rules",
     offers: "Issued offers",
     dispatch: "Dispatch",
+    payments: "Payments",
     employees: "Collectors",
   };
 
@@ -600,7 +798,7 @@ export default function OrgAdminDashboard({ activeTab = "overview" }) {
             {profile?.name || "Your organisation"}
           </h2>
           <p className="dashboard-subtitle">
-            Manage pricing, track issued offers, and dispatch collections.
+            Manage pricing, track issued offers, dispatch collections and record payments.
           </p>
         </div>
         <div className="btn-row">
@@ -639,6 +837,7 @@ export default function OrgAdminDashboard({ activeTab = "overview" }) {
         {activeTab === "pricing"  && <PricingRulesTab profile={profile} rules={rules} onRuleCreated={loadAll} />}
         {activeTab === "offers"   && <IssuedOffersTab offers={offers} />}
         {activeTab === "dispatch" && <DispatchTab offers={offers} employees={employees} onAssigned={loadAll} />}
+        {activeTab === "payments" && <PaymentsTab payouts={payouts} onPaid={loadAll} />}
         {activeTab === "employees" && <EmployeesTab employees={employees} onEmployeeAdded={loadAll} />}
       </section>
     </div>

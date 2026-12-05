@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     MODEL_WEIGHTS_PATH: str = "./ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt"
     CONFIDENCE_THRESHOLD: float = 0.70
 
+    # Flat incentive (₹) recorded for the collector when a customer accepts after their pickup
+    COLLECTOR_INCENTIVE_PER_PICKUP: float = 50.0
+
     # Stage 6: Restricted Shadow Mode (Candidate Model)
     # Off: the shadow candidate is now the live model, so shadowing it would only log duplicates
     SHADOW_MODEL_ENABLED: bool = False

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   Recycle, LogOut, User, Package, MapPin, ClipboardList,
   Shield, Users, Truck, BarChart2, Building2, Settings,
-  FileText, Send, UserCheck, Menu, X
+  FileText, Send, UserCheck, Wallet, Menu, X
 } from "lucide-react";
 
 export default function Navbar({ user, onLogout, currentTab, setCurrentTab: selectTab }) {
@@ -135,6 +135,14 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab: sele
                   aria-current={currentTab === "org-dispatch" ? "page" : undefined}
                 >
                   <Send size={16} aria-hidden="true" /> <span>Dispatch</span>
+                </button>
+                <button
+                  role="menuitem"
+                  className={`nav-btn ${currentTab === "org-payments" ? "active" : ""}`}
+                  onClick={() => setCurrentTab("org-payments")}
+                  aria-current={currentTab === "org-payments" ? "page" : undefined}
+                >
+                  <Wallet size={16} aria-hidden="true" /> <span>Payments</span>
                 </button>
                 <button
                   role="menuitem"

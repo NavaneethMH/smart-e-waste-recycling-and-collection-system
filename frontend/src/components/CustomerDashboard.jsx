@@ -19,23 +19,29 @@ function StatusBadge({ status }) {
 
 /* ── Item progress tracker ─────────────────────────────────── */
 const PROGRESS_STEPS = ["Submitted", "Offer chosen", "Pickup", "Inspected", "Paid", "Recycled"];
-// How many steps each item status has finished
+// How many of the first four steps each item status has finished
 const STEPS_DONE = {
   submitted: 1, assessed: 1, review_required: 1, rejected: 1,
   offer_selected: 2, collection_scheduled: 2,
-  inspected: 4, cancelled: 4, completed: 5
+  inspected: 4, cancelled: 4, completed: 4
 };
 const HALTED_LABEL = { rejected: "Rejected", cancelled: "Declined" };
 
-function ItemProgress({ status, handover, compact = false }) {
-  let done = STEPS_DONE[status] ?? 1;
-  if (status === "completed" && handover?.transfer_status === "received") done = 6;
+// Paid and Recycled happen independently once the sale is agreed: the organisation
+// may pay before or after the item reaches the recycler.
+function ItemProgress({ status, paymentStatus, handoverStatus, compact = false }) {
+  const doneSteps = PROGRESS_STEPS.map((_, i) => i < (STEPS_DONE[status] ?? 1));
+  if (status === "completed") {
+    doneSteps[4] = paymentStatus === "completed";
+    doneSteps[5] = handoverStatus === "received";
+  }
+  const next = doneSteps.indexOf(false);
   const halted = HALTED_LABEL[status];
 
   return (
     <ol className={`progress-tracker ${compact ? "compact" : ""}`} aria-label="Item progress">
       {PROGRESS_STEPS.map((label, i) => {
-        const state = i < done ? "done" : i === done ? (halted ? "halted" : "current") : "";
+        const state = doneSteps[i] ? "done" : i === next ? (halted ? "halted" : "current") : "";
         return (
           <li key={label} className={`progress-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
             <span className="progress-dot" aria-hidden="true">
@@ -356,7 +362,11 @@ function ItemDetailModal({ itemId, onClose, onReload }) {
 
         {detail && (
           <>
-            <ItemProgress status={detail.item.status} handover={detail.handover} />
+            <ItemProgress
+              status={detail.item.status}
+              paymentStatus={detail.payment?.payment_status}
+              handoverStatus={detail.handover?.transfer_status}
+            />
 
             {/* Core info grid */}
             <div className="detail-fields">
@@ -413,10 +423,13 @@ function ItemDetailModal({ itemId, onClose, onReload }) {
               </div>
             )}
 
-            {detail.purchase && (
+            {detail.purchase?.purchase_status === "completed" && (
               <div className="success-badge">
                 <CheckCircle size={16} aria-hidden="true" />
-                Transaction completed. Final amount: {fmt(detail.purchase.agreed_amount)}
+                Sale agreed at {fmt(detail.purchase.agreed_amount)}.{" "}
+                {detail.payment?.payment_status === "completed"
+                  ? <>Paid{detail.payment.transaction_reference ? ` (ref. ${detail.payment.transaction_reference})` : ""}.</>
+                  : "The organisation will pay you and record it here."}
               </div>
             )}
 
@@ -647,7 +660,7 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
                   {expandedRow === item.id && (
                     <tr>
                       <td colSpan={6} style={{ background: "var(--color-surface-2)", padding: "0.75rem 1.25rem" }}>
-                        <ItemProgress status={item.status} compact />
+                        <ItemProgress status={item.status} paymentStatus={item.payment_status} handoverStatus={item.handover_status} compact />
                         <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.82rem", color: "var(--color-text-secondary)" }}>
                           <span>Qty: <strong style={{ color: "var(--color-text-primary)" }}>{item.quantity}</strong></span>
                           {item.weight_kg && <span>Weight: <strong style={{ color: "var(--color-text-primary)" }}>{item.weight_kg} kg</strong></span>}

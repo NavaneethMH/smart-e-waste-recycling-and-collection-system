@@ -67,6 +67,9 @@ class ItemResponse(ItemBase):
     status: str
     selected_organization_id: Optional[str] = None
     submitted_at: datetime
+    # Filled in by the item list so the progress bar can show Paid and Recycled
+    payment_status: Optional[str] = None
+    handover_status: Optional[str] = None
 
 class HealthResponse(BaseModel):
     status: str
@@ -242,3 +245,10 @@ class OfferSelectionRequest(BaseModel):
 class CollectorAssignmentRequest(BaseModel):
     collection_request_id: str
     collector_user_id: str
+
+PaymentMethod = Literal["upi", "bank_transfer", "cash"]
+
+class MarkPaymentPaidRequest(BaseModel):
+    payment_method: PaymentMethod = "bank_transfer"
+    # UPI / bank reference, so the customer can match the payment; not needed for cash
+    transaction_reference: Optional[str] = Field(default=None, max_length=100)

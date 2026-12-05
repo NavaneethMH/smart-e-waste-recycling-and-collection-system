@@ -355,6 +355,10 @@ def test_multi_organization_marketplace_end_to_end_workflow():
     assert decision_res.status_code == 200
     assert decision_res.json()["purchase"]["purchase_status"] == "completed"
     assert decision_res.json()["payment"]["amount"] == 15000.00
+    # The purchase records who bought it, so it shows on that organization's Payments tab
+    payouts = client.get("/api/v1/organizations/payouts", headers=org_headers).json()
+    assert [p["item_id"] for p in payouts["payments"]] == [item_id]
+    assert payouts["payments"][0]["accepted_at"] is not None
     assert decision_res.json()["payment"]["payment_status"] == "pending"
     assert [i["collector_id"] for i in decision_res.json()["collector_incentives"]] == [collector_id]
 

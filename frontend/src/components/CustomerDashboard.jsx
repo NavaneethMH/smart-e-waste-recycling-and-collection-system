@@ -14,7 +14,39 @@ const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigi
 const fmtDate = (s) => s ? new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 function StatusBadge({ status }) {
-  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ")}</span>;
+  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>;
+}
+
+/* ── Item progress tracker ─────────────────────────────────── */
+const PROGRESS_STEPS = ["Submitted", "Offer chosen", "Pickup", "Inspected", "Paid", "Recycled"];
+// How many steps each item status has finished
+const STEPS_DONE = {
+  submitted: 1, assessed: 1, review_required: 1, rejected: 1,
+  offer_selected: 2, collection_scheduled: 2,
+  inspected: 4, cancelled: 4, completed: 5
+};
+const HALTED_LABEL = { rejected: "Rejected", cancelled: "Declined" };
+
+function ItemProgress({ status, handover, compact = false }) {
+  let done = STEPS_DONE[status] ?? 1;
+  if (status === "completed" && handover?.transfer_status === "received") done = 6;
+  const halted = HALTED_LABEL[status];
+
+  return (
+    <ol className={`progress-tracker ${compact ? "compact" : ""}`} aria-label="Item progress">
+      {PROGRESS_STEPS.map((label, i) => {
+        const state = i < done ? "done" : i === done ? (halted ? "halted" : "current") : "";
+        return (
+          <li key={label} className={`progress-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
+            <span className="progress-dot" aria-hidden="true">
+              {state === "done" ? "✓" : state === "halted" ? "✕" : i + 1}
+            </span>
+            <span className="progress-label">{state === "halted" ? halted : label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 /* ── Offer Card ───────────────────────────────────────────── */
@@ -156,15 +188,15 @@ function OfferSelectionModal({ item, onClose, onConfirm }) {
                 </div>
                 <div className="assessment-meta">
                   <div className="assessment-meta-item">
-                    <label>Detected Category</label>
+                    <label>Detected category</label>
                     <span>{assessment.predicted_category || item.item_category}</span>
                   </div>
                   <div className="assessment-meta-item">
-                    <label>Visible Condition</label>
+                    <label>Visible condition</label>
                     <span>{assessment.visible_condition || "—"}</span>
                   </div>
                   <div className="assessment-meta-item">
-                    <label>Confidence Score</label>
+                    <label>Confidence</label>
                     <span style={{ fontFamily: "var(--font-mono)" }}>
                       {assessment.confidence_score
                         ? `${(assessment.confidence_score * 100).toFixed(1)}%`
@@ -187,14 +219,14 @@ function OfferSelectionModal({ item, onClose, onConfirm }) {
             {referenceValuation && (
               <div className="ref-valuation-panel">
                 <div className="ref-valuation-title">
-                  <Info size={14} aria-hidden="true" /> Platform Reference Valuation
+                  Our estimate
                 </div>
                 <div className="ref-valuation-amount">
                   {fmt(referenceValuation.provisional_amount)}
                 </div>
                 <div className="ref-valuation-note">
-                  This is an AI-derived market reference baseline — not a purchase offer.
-                  Compare with organisation offers below before deciding.
+                  An estimate from your photos, not an offer. Compare it with the
+                  organisation offers below before you choose.
                 </div>
               </div>
             )}
@@ -245,8 +277,8 @@ function OfferSelectionModal({ item, onClose, onConfirm }) {
           const chosen = offers.find((o) => o.id === selectedOfferId);
           return (
             <>
-              <div className="card" style={{ marginBottom: "1.25rem", background: "var(--color-eco-dim)", borderColor: "rgba(5,150,105,0.4)" }}>
-                <div style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 700, marginBottom: "0.5rem" }}>
+              <div className="card" style={{ marginBottom: "1.25rem", background: "var(--color-eco-dim)", borderColor: "var(--color-eco-line)" }}>
+                <div style={{ fontSize: "0.9rem", color: "var(--color-text-primary)", fontWeight: 600, marginBottom: "0.5rem" }}>
                   Selected Organisation Offer
                 </div>
                 <div style={{ fontSize: "1.1rem", fontWeight: 700 }}>{chosen?.organization_name}</div>
@@ -324,8 +356,10 @@ function ItemDetailModal({ itemId, onClose, onReload }) {
 
         {detail && (
           <>
+            <ItemProgress status={detail.item.status} handover={detail.handover} />
+
             {/* Core info grid */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem", marginBottom: "1rem" }}>
+            <div className="detail-fields">
               {[
                 ["Category", detail.item.item_category],
                 ["Status",   <StatusBadge status={detail.item.status} />],
@@ -334,7 +368,7 @@ function ItemDetailModal({ itemId, onClose, onReload }) {
                 ["Quantity", detail.item.quantity],
                 ["Submitted", fmtDate(detail.item.submitted_at)],
               ].map(([label, value]) => (
-                <div key={label} className="card" style={{ padding: "0.6rem 0.9rem" }}>
+                <div key={label} className="detail-field">
                   <div className="stat-label">{label}</div>
                   <div style={{ fontWeight: 600, marginTop: "2px" }}>{value}</div>
                 </div>
@@ -344,25 +378,25 @@ function ItemDetailModal({ itemId, onClose, onReload }) {
             {/* Valuation */}
             {detail.valuation && (
               <div className="ref-valuation-panel" style={{ marginBottom: "1rem" }}>
-                <div className="ref-valuation-title"><Info size={13} aria-hidden="true" /> Platform Reference Valuation</div>
+                <div className="ref-valuation-title">Our estimate</div>
                 <div className="ref-valuation-amount">{fmt(detail.valuation.provisional_amount)}</div>
                 {detail.valuation.final_offer_amount && (
                   <div style={{ marginTop: "0.4rem" }}>
-                    <span style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>Finalised Offer: </span>
+                    <span style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>Final offer: </span>
                     <span style={{ fontFamily: "var(--font-mono)", color: "var(--color-eco-accent)", fontWeight: 700 }}>
                       {fmt(detail.valuation.final_offer_amount)}
                     </span>
                   </div>
                 )}
                 <div className="ref-valuation-note">
-                  Reference baseline — compare with organisation offers for best value.
+                  An estimate from your photos, not an offer. Compare it with what organisations offer.
                 </div>
               </div>
             )}
 
             {/* Accept / Decline final offer */}
             {detail.item.status === "inspected" && !detail.purchase && (
-              <div className="card" style={{ marginBottom: "1rem", borderColor: "rgba(5,150,105,0.3)" }}>
+              <div className="card" style={{ marginBottom: "1rem", borderColor: "var(--color-eco-line)" }}>
                 <p style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)", marginBottom: "0.75rem" }}>
                   A certified collector has physically verified your device and issued a final offer.
                   Please accept or decline:
@@ -382,7 +416,7 @@ function ItemDetailModal({ itemId, onClose, onReload }) {
             {detail.purchase && (
               <div className="success-badge">
                 <CheckCircle size={16} aria-hidden="true" />
-                Transaction completed. Final amount: {fmt(detail.purchase.final_amount)}
+                Transaction completed. Final amount: {fmt(detail.purchase.agreed_amount)}
               </div>
             )}
 
@@ -433,7 +467,7 @@ function SchedulePickupModal({ item, onClose, onSuccess }) {
         {error && <div className="error-badge">{error}</div>}
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
-            <label htmlFor="pickup-addr">Pickup Address</label>
+            <label htmlFor="pickup-addr">Pickup address</label>
             <textarea
               id="pickup-addr"
               className="form-textarea"
@@ -487,7 +521,7 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
 
   const handleOfferConfirmed = () => {
     setOfferModal(null);
-    setOfferSuccess("Offer selected! Your collection has been scheduled. The organisation will contact you to arrange pickup.");
+    setOfferSuccess("Offer selected! Now click \"Pickup\" to give your pickup address so the organisation can assign a collector.");
     loadItems();
   };
 
@@ -496,9 +530,9 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
       {/* Header */}
       <div className="dashboard-header">
         <div>
-          <h2 className="dashboard-title">My E-Waste Portal</h2>
+          <h2 className="dashboard-title">Your items</h2>
           <p className="dashboard-subtitle">
-            Track submitted electronics, AI valuations, organisation offers and collection status.
+            Each item you have handed in, with its valuation, offers and pickup status.
           </p>
         </div>
         <div className="btn-row">
@@ -506,7 +540,7 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
             <RefreshCw size={16} aria-hidden="true" />
           </button>
           <button className="primary-btn" onClick={onNavigateSubmit}>
-            + Submit New Device
+            Add an item
           </button>
         </div>
       </div>
@@ -557,13 +591,13 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
               {items.map((item) => (
                 <React.Fragment key={item.id}>
                   <tr>
-                    <td>
+                    <td className="cell-name">
                       <strong>{item.item_name}</strong>
                       {item.brand && <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>{item.brand} {item.model || ""}</div>}
                     </td>
                     <td><span className="category-pill">{item.item_category}</span></td>
                     <td><StatusBadge status={item.status} /></td>
-                    <td>{fmtDate(item.submitted_at)}</td>
+                    <td className="cell-date">{fmtDate(item.submitted_at)}</td>
                     <td>
                       <div className="btn-row">
                         <button
@@ -584,7 +618,8 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
                           </button>
                         )}
 
-                        {item.status === "assessed" && (
+                        {/* Pickup follows offer selection; "assessed" covers items that received no offers */}
+                        {(item.status === "offer_selected" || item.status === "assessed") && (
                           <button
                             className="secondary-btn"
                             style={{ padding: "3px 10px", fontSize: "0.78rem" }}
@@ -612,6 +647,7 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
                   {expandedRow === item.id && (
                     <tr>
                       <td colSpan={6} style={{ background: "var(--color-surface-2)", padding: "0.75rem 1.25rem" }}>
+                        <ItemProgress status={item.status} compact />
                         <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.82rem", color: "var(--color-text-secondary)" }}>
                           <span>Qty: <strong style={{ color: "var(--color-text-primary)" }}>{item.quantity}</strong></span>
                           {item.weight_kg && <span>Weight: <strong style={{ color: "var(--color-text-primary)" }}>{item.weight_kg} kg</strong></span>}

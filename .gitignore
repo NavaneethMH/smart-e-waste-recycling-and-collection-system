@@ -70,3 +70,6 @@ data/processed/
 uploads/
 ml/data_v2/
 
+
+# Local demo accounts (test values only)
+scripts/local_demo_accounts.json

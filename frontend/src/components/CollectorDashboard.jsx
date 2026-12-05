@@ -8,11 +8,16 @@ import {
 } from "lucide-react";
 
 /* ── Helpers ──────────────────────────────────────────────── */
+// Field staff only move a pickup forward; completion follows the customer's decision
+const NEXT_STEP = {
+  assigned: { status: "in_transit", label: "Start trip" },
+  in_transit: { status: "arrived", label: "Mark arrived" },
+};
 const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDate = (s) => s ? new Date(s).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
 function StatusBadge({ status }) {
-  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ")}</span>;
+  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>;
 }
 
 /* ── Inspection Modal (5-step) ────────────────────────────── */
@@ -24,7 +29,6 @@ function InspectionModal({ task, onClose, onSubmitted }) {
     task.provisional_amount ? String(task.provisional_amount) : ""
   );
   const [findings, setFindings] = useState("");
-  const [photoFile, setPhotoFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,8 +50,7 @@ function InspectionModal({ task, onClose, onSubmitted }) {
       fd.append("inspected_condition", condition);
       fd.append("final_amount", finalAmount);
       fd.append("findings", findings || "Physical verification complete.");
-      if (isPerKg && weight) fd.append("weight_kg", weight);
-      if (photoFile) fd.append("photo", photoFile);
+      if (weight && parseFloat(weight) > 0) fd.append("weight_kg", weight);
       await submitInspection(task.item_id, fd);
       onSubmitted();
     } catch (err) {
@@ -133,18 +136,13 @@ function InspectionModal({ task, onClose, onSubmitted }) {
         {step === 2 && (
           <div>
             <div className="form-group" style={{ marginBottom: "1rem" }}>
-              <label htmlFor="insp-cond">Verified Physical Condition</label>
+              <label htmlFor="insp-cond">Condition on inspection</label>
               <select id="insp-cond" className="form-select full-width" value={condition}
                 onChange={(e) => setCondition(e.target.value)}>
                 <option value="good">Good — Fully intact, operational</option>
                 <option value="mild">Mild — Minor cosmetic damage, functional</option>
                 <option value="damaged">Damaged — Broken components, non-functional</option>
               </select>
-            </div>
-            <div className="form-group">
-              <label htmlFor="insp-photo">Inspection Photo (optional)</label>
-              <input id="insp-photo" type="file" accept="image/*" className="form-input"
-                onChange={(e) => setPhotoFile(e.target.files[0])} />
             </div>
             <div className="btn-row" style={{ marginTop: "1rem" }}>
               <button className="secondary-btn" onClick={() => setStep(1)}>← Back</button>
@@ -160,7 +158,7 @@ function InspectionModal({ task, onClose, onSubmitted }) {
           <div>
             {isPerKg ? (
               <div className="form-group" style={{ marginBottom: "1rem" }}>
-                <label htmlFor="insp-weight">Measured Weight (kg) <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                <label htmlFor="insp-weight">Measured weight (kg) <span style={{ color: "var(--color-danger)" }}>*</span></label>
                 <input
                   id="insp-weight"
                   type="number"
@@ -200,7 +198,7 @@ function InspectionModal({ task, onClose, onSubmitted }) {
         {step === 4 && (
           <div>
             <div className="form-group" style={{ marginBottom: "1rem" }}>
-              <label htmlFor="insp-amount">Final Offer Amount (₹) <span style={{ color: "var(--color-danger)" }}>*</span></label>
+              <label htmlFor="insp-amount">Final offer (₹) <span style={{ color: "var(--color-danger)" }}>*</span></label>
               <input
                 id="insp-amount"
                 type="number"
@@ -213,7 +211,7 @@ function InspectionModal({ task, onClose, onSubmitted }) {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="insp-findings">Inspection Findings &amp; Notes</label>
+              <label htmlFor="insp-findings">Inspection notes</label>
               <textarea
                 id="insp-findings"
                 className="form-textarea"
@@ -240,8 +238,8 @@ function InspectionModal({ task, onClose, onSubmitted }) {
         {/* Step 5 — Confirm */}
         {step === 5 && (
           <div>
-            <div className="card" style={{ marginBottom: "1rem", borderColor: "rgba(5,150,105,0.4)", background: "var(--color-eco-dim)" }}>
-              <div style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-secondary)", marginBottom: "0.5rem" }}>
+            <div className="card" style={{ marginBottom: "1rem", borderColor: "var(--color-eco-line)", background: "var(--color-eco-dim)" }}>
+              <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--color-text-primary)", marginBottom: "0.5rem" }}>
                 Inspection Summary
               </div>
               {[
@@ -351,7 +349,7 @@ function HandoverModal({ task, partners, onClose, onSubmitted }) {
             )}
           </div>
           <div className="form-group">
-            <label htmlFor="hov-notes">Handover Documentation Notes</label>
+            <label htmlFor="hov-notes">Handover notes</label>
             <textarea
               id="hov-notes"
               className="form-textarea"
@@ -420,9 +418,9 @@ export default function CollectorDashboard() {
       {/* Header */}
       <div className="dashboard-header">
         <div>
-          <h2 className="dashboard-title">Field Operations Desk</h2>
+          <h2 className="dashboard-title">Your pickups</h2>
           <p className="dashboard-subtitle">
-            Execute doorstep collections, physical verification, final offers, and partner handovers.
+            Collect items, check them on the doorstep, confirm the price and hand them to a partner facility.
           </p>
         </div>
         <button className="icon-btn" onClick={loadTasks} title="Refresh" aria-label="Refresh tasks">
@@ -490,7 +488,7 @@ export default function CollectorDashboard() {
                     {task.final_offer_amount ? (
                       <div>
                         <span className="amount" style={{ fontSize: "0.9rem" }}>{fmt(task.final_offer_amount)}</span>
-                        <div style={{ fontSize: "0.68rem", color: "var(--color-eco-accent)", fontWeight: 600 }}>FINAL</div>
+                        <div style={{ fontSize: "0.68rem", color: "var(--color-eco-accent)", fontWeight: 600 }}>Final</div>
                       </div>
                     ) : task.provisional_amount ? (
                       <div>
@@ -501,21 +499,24 @@ export default function CollectorDashboard() {
                   </td>
                   <td><StatusBadge status={task.status} /></td>
                   <td>
-                    <select
-                      className="role-select"
-                      value={task.status}
-                      disabled={statusUpdating === task.request_id}
-                      onChange={(e) => handleStatusUpdate(task.request_id, e.target.value)}
-                      aria-label="Update task status"
-                    >
-                      <option value="assigned">Assigned</option>
-                      <option value="in_transit">In Transit</option>
-                      <option value="arrived">Arrived</option>
-                      <option value="completed">Completed</option>
-                    </select>
+                    {NEXT_STEP[task.status] ? (
+                      <button
+                        className="secondary-btn"
+                        style={{ padding: "3px 10px", fontSize: "0.78rem" }}
+                        disabled={statusUpdating === task.request_id}
+                        onClick={() => handleStatusUpdate(task.request_id, NEXT_STEP[task.status].status)}
+                      >
+                        {NEXT_STEP[task.status].label}
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: "0.78rem", color: "var(--color-text-tertiary)" }}>
+                        {task.status === "arrived" && task.item_status === "collection_scheduled" ? "Inspect the item" : "—"}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <div className="btn-row">
+                      {task.item_status === "collection_scheduled" && task.status === "arrived" && (
                       <button
                         className="secondary-btn"
                         style={{ padding: "3px 10px", fontSize: "0.78rem" }}
@@ -524,6 +525,17 @@ export default function CollectorDashboard() {
                       >
                         <ClipboardCheck size={13} aria-hidden="true" /> Inspect
                       </button>
+                      )}
+                      {task.item_status === "inspected" && (
+                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Awaiting customer decision</span>
+                      )}
+                      {task.item_status === "cancelled" && (
+                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Customer declined</span>
+                      )}
+                      {task.item_status === "completed" && task.handover_status && (
+                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Handed over ({task.handover_status.replace(/_/g, " ")})</span>
+                      )}
+                      {task.item_status === "completed" && !task.handover_status && (
                       <button
                         className="primary-btn"
                         style={{ padding: "3px 10px", fontSize: "0.78rem" }}
@@ -532,6 +544,7 @@ export default function CollectorDashboard() {
                       >
                         <ArrowRight size={13} aria-hidden="true" /> Handover
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>

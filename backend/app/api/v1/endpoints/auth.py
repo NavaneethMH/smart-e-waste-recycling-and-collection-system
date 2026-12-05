@@ -5,7 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_password, get_password_hash, create_access_token, decode_access_token
 from backend.app.models.models import User
-from backend.app.schemas.schemas import UserCreate, UserLogin, UserResponse, TokenResponse
+from backend.app.schemas.schemas import UserCreate, UserLogin, UserResponse, TokenResponse, RegisterResponse
+from backend.app.services.turnstile_service import require_turnstile
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -106,7 +107,12 @@ def get_current_org_principal(
 
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=RegisterResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_turnstile("signup"))],
+)
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == user_in.email).first()
     if existing:
@@ -132,10 +138,12 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             detail="A user with this email already exists"
         )
     db.refresh(new_user)
-    return new_user
+    response = UserResponse.model_validate(new_user).model_dump()
+    response["access_token"] = create_access_token(data={"sub": new_user.id, "role": new_user.role})
+    return response
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(require_turnstile("login"))])
 def login(login_data: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == login_data.email).first()
     

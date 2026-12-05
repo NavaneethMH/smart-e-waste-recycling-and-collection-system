@@ -33,9 +33,19 @@ class EWasteInferencePipeline:
             num_semantic_classes=2,
             pretrained=False
         )
-        if self.weights_path.exists():
-            state = torch.load(str(self.weights_path), map_location=self.device)
-            self.model.load_state_dict(state, strict=False)
+        # Never fall back to randomly initialised weights: an untrained network still
+        # produces confident-looking predictions, which would silently drive valuations.
+        if not self.weights_path.exists():
+            raise FileNotFoundError(
+                f"Model weights not found at '{self.weights_path}'. "
+                "Train or copy the weights before starting AI assessment."
+            )
+        state = torch.load(str(self.weights_path), map_location=self.device)
+        # Training checkpoints (e.g. the v2 candidate) wrap the weights with metadata
+        if isinstance(state, dict) and "model_state_dict" in state:
+            state = state["model_state_dict"]
+        # strict=True: a checkpoint missing any head must fail instead of leaving it untrained.
+        self.model.load_state_dict(state, strict=True)
         self.model.to(self.device)
         self.model.eval()
 

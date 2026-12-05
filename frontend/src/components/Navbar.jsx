@@ -1,12 +1,20 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Recycle, LogOut, User, Package, MapPin, ClipboardList,
   Shield, Users, Truck, BarChart2, Building2, Settings,
-  FileText, Send, UserCheck
+  FileText, Send, UserCheck, Menu, X
 } from "lucide-react";
 
-export default function Navbar({ user, onLogout, currentTab, setCurrentTab }) {
+export default function Navbar({ user, onLogout, currentTab, setCurrentTab: selectTab }) {
   const role = user?.role || "customer";
+  const [menuOpen, setMenuOpen] = useState(false);
+  // A different account (or signing out) starts with the menu closed
+  useEffect(() => setMenuOpen(false), [user?.id]);
+  // Every navigation also closes the mobile menu
+  const setCurrentTab = (tab) => {
+    setMenuOpen(false);
+    selectTab(tab);
+  };
 
   return (
     <nav className="navbar" role="navigation" aria-label="Main navigation">
@@ -25,6 +33,20 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab }) {
 
         {/* Navigation links — role-scoped */}
         {user && (
+          <button
+            type="button"
+            className="nav-toggle"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            aria-controls="nav-menu"
+          >
+            {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          </button>
+        )}
+
+        {user && (
+          <div id="nav-menu" className={`nav-menu ${menuOpen ? "open" : ""}`}>
           <div className="nav-links" role="menubar">
 
             {/* ── Customer ────────────────────────────────── */}
@@ -52,7 +74,7 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab }) {
                   onClick={() => setCurrentTab("map")}
                   aria-current={currentTab === "map" ? "page" : undefined}
                 >
-                  <MapPin size={16} aria-hidden="true" /> <span>Collection Hubs</span>
+                  <MapPin size={16} aria-hidden="true" /> <span>Drop-off points</span>
                 </button>
               </>
             )}
@@ -74,7 +96,7 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab }) {
                   onClick={() => setCurrentTab("map")}
                   aria-current={currentTab === "map" ? "page" : undefined}
                 >
-                  <MapPin size={16} aria-hidden="true" /> <span>Hub Network</span>
+                  <MapPin size={16} aria-hidden="true" /> <span>Drop-off points</span>
                 </button>
               </>
             )}
@@ -134,7 +156,7 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab }) {
                   onClick={() => setCurrentTab("admin-overview")}
                   aria-current={currentTab === "admin-overview" ? "page" : undefined}
                 >
-                  <Shield size={16} aria-hidden="true" /> <span>Admin Hub</span>
+                  <Shield size={16} aria-hidden="true" /> <span>Overview</span>
                 </button>
                 <button
                   role="menuitem"
@@ -179,14 +201,16 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab }) {
               </>
             )}
 
+          </div>
+
             {/* ── User info + logout ───────────────────────── */}
             <div className="nav-sep" aria-hidden="true" />
             <div className="nav-user-info">
               <User size={15} aria-hidden="true" />
-              <span className="user-name">
-                {user.full_name}
+              <span className="user-name" title={user.full_name}>
+                <span className="user-full-name">{user.full_name}</span>
                 <span className={`role-pill role-${role}`} aria-label={`Role: ${role}`}>
-                  {role.replace("_", " ").toUpperCase()}
+                  {role.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}
                 </span>
               </span>
               <button

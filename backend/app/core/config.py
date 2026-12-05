@@ -5,7 +5,10 @@ from typing import Optional
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
-        extra="forbid"
+        # .env.example also carries DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME for
+        # deployment tooling; the app only reads DATABASE_URL, so ignore unknown keys
+        # instead of refusing to start.
+        extra="ignore"
     )
 
     ENVIRONMENT: str = "development"
@@ -32,6 +35,10 @@ class Settings(BaseSettings):
     SHADOW_MODEL_WEIGHTS_PATH: str = "./ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt"
     SHADOW_MODEL_VERSION: str = "resnet18_v2_epoch7_shadow"
     SHADOW_LOG_PATH: str = "./ml/logs/shadow_predictions.jsonl"
+
+    # Cloudflare Turnstile (bot check on login and sign-up). Empty secret = off (development only).
+    TURNSTILE_SECRET: str = ""
+    TURNSTILE_HOSTNAMES: str = ""
 
     @field_validator("SECRET_KEY")
     @classmethod

@@ -1,6 +1,7 @@
-from typing import List, Optional
+from datetime import datetime, timezone
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from backend.app.core.database import get_db
@@ -14,6 +15,14 @@ router = APIRouter(prefix="/admin", tags=["Admin Operations"])
 
 class RoleUpdateRequest(BaseModel):
     role: str
+
+class PartnerCreateRequest(BaseModel):
+    partner_name: str = Field(min_length=2, max_length=150)
+    partner_type: Literal["recycler", "refurbisher"]
+    address: Optional[str] = None
+    contact_person: Optional[str] = Field(default=None, max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    email: Optional[EmailStr] = None
 
 class CollectorAssignmentRequest(BaseModel):
     request_id: str
@@ -85,7 +94,8 @@ def update_user_role(
     admin_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-    allowed_roles = ["customer", "collector", "partner", "admin"]
+    # Organisation admins are created through organisation registration, never by promotion
+    allowed_roles = ["customer", "collector", "admin"]
     if req.role not in allowed_roles:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -94,7 +104,12 @@ def update_user_role(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    
+    if user.id == admin_user.id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You cannot change your own role")
+    if user.role == "org_admin":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Organisation admins are managed through their organisation")
+
     user.role = req.role
     # If role changed to collector, ensure CollectorProfile exists
     if req.role == "collector":
@@ -175,8 +190,37 @@ def list_partners(
     admin_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-    partners = db.query(Partner).all()
+    partners = db.query(Partner).order_by(Partner.created_at.desc()).all()
     return partners
+
+@router.post("/partners", status_code=status.HTTP_201_CREATED)
+def create_partner(
+    payload: PartnerCreateRequest,
+    admin_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    if payload.email and db.query(Partner).filter(Partner.email == payload.email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A partner with this email already exists")
+    partner = Partner(**payload.model_dump(), is_active=True)
+    db.add(partner)
+    db.commit()
+    db.refresh(partner)
+    return partner
+
+@router.patch("/partners/{partner_id}")
+def set_partner_active(
+    partner_id: str,
+    is_active: bool,
+    admin_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    partner = db.query(Partner).filter(Partner.id == partner_id).first()
+    if not partner:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
+    partner.is_active = is_active
+    db.commit()
+    db.refresh(partner)
+    return partner
 
 @router.get("/handovers")
 def list_handovers(
@@ -198,6 +242,26 @@ def list_handovers(
             "collector_name": collector.full_name if collector else "Unknown",
             "transfer_status": h.transfer_status,
             "handover_notes": h.handover_notes,
-            "handed_over_at": h.handed_over_at
+            "handed_over_at": h.handed_over_at,
+            "received_at": h.received_at
         })
     return results
+
+@router.post("/handovers/{handover_id}/received")
+def mark_handover_received(
+    handover_id: str,
+    admin_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    handover = db.query(HandoverRecord).filter(HandoverRecord.id == handover_id).first()
+    if not handover:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Handover not found")
+    if handover.transfer_status != "in_transfer":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail=f"Handover is already '{handover.transfer_status}'")
+    handover.transfer_status = "received"
+    handover.received_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(handover)
+    return {"success": True, "id": handover.id, "transfer_status": handover.transfer_status,
+            "received_at": handover.received_at}

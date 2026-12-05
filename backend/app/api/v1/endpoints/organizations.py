@@ -6,13 +6,15 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.core.database import get_db
-from backend.app.core.security import get_password_hash
+from backend.app.core.security import get_password_hash, create_access_token
+from backend.app.services.turnstile_service import require_turnstile
 from backend.app.models.models import (
     User, Organization, OrganizationEmployee, OrganizationPricingRule,
     MarketplaceOffer, Item, CollectionRequest
 )
 from backend.app.schemas.schemas import (
-    OrganizationRegister, OrganizationResponse, OrganizationVerificationUpdate,
+    OrganizationRegister, OrganizationResponse, OrganizationRegisterResponse,
+    OrganizationVerificationUpdate, UserResponse,
     OrganizationEmployeeCreate, OrganizationEmployeeResponse,
     OrganizationPricingRuleCreate, OrganizationPricingRuleResponse,
     MarketplaceOfferResponse, CollectorAssignmentRequest
@@ -25,7 +27,12 @@ from backend.app.api.v1.endpoints.auth import (
 router = APIRouter(prefix="/organizations", tags=["Organization & Marketplace Tenant"])
 
 
-@router.post("/register", response_model=OrganizationResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=OrganizationRegisterResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_turnstile("org_signup"))],
+)
 def register_organization(org_in: OrganizationRegister, db: Session = Depends(get_db)):
     """
     Public registration of a recycling/refurbishing organization along with its primary org_admin.
@@ -87,7 +94,11 @@ def register_organization(org_in: OrganizationRegister, db: Session = Depends(ge
 
     db.commit()
     db.refresh(org)
-    return org
+    db.refresh(admin_user)
+    response = OrganizationResponse.model_validate(org).model_dump()
+    response["user"] = UserResponse.model_validate(admin_user).model_dump()
+    response["access_token"] = create_access_token(data={"sub": admin_user.id, "role": admin_user.role})
+    return response
 
 
 @router.get("/me", response_model=OrganizationResponse)
@@ -303,7 +314,37 @@ def list_organization_offers(
     offers = db.query(MarketplaceOffer).filter(
         MarketplaceOffer.organization_id == organization.id
     ).order_by(MarketplaceOffer.created_at.desc()).all()
-    return offers
+
+    results = []
+    for off in offers:
+        data = MarketplaceOfferResponse.model_validate(off).model_dump()
+        item = off.item
+        data.update(
+            organization_name=organization.name,
+            item_name=item.item_name if item else None,
+            item_category=item.item_category if item else None,
+            item_status=item.status if item else None,
+            rate_unit=off.pricing_rule.rate_unit if off.pricing_rule else None,
+        )
+        # Collection / purchase details only for the contract this organization won
+        if off.offer_status == "selected" and item:
+            req = db.query(CollectionRequest).filter(
+                CollectionRequest.item_id == item.id,
+                CollectionRequest.organization_id == organization.id,
+                CollectionRequest.status != "cancelled"
+            ).order_by(CollectionRequest.requested_at.desc()).first()
+            if req:
+                data.update(
+                    collection_request_id=req.id,
+                    collection_status=req.status,
+                    pickup_address=req.pickup_address,
+                    collector_id=req.collector_id,
+                    collector_name=req.collector.full_name if req.collector else None,
+                )
+            if item.purchase and item.purchase.purchase_status == "completed":
+                data["final_offer_amount"] = float(item.purchase.agreed_amount)
+        results.append(data)
+    return results
 
 
 @router.post("/assign-collector")
@@ -344,6 +385,11 @@ def assign_collector_to_collection_request(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Collection request not found or not assigned to your organization"
+        )
+    if req.status not in ("requested", "assigned"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Collector can no longer be changed (pickup status: '{req.status}')"
         )
 
     req.collector_id = assignment.collector_user_id

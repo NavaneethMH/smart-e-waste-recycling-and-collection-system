@@ -16,7 +16,7 @@ export default function CollectionMap() {
   return (
     <div className="card-container">
       <div className="card-header">
-        <h2>E-Waste Collection & Transfer Network</h2>
+        <h2>Collection points</h2>
         <p className="card-desc">
           OpenStreetMap & Leaflet coordination map showing authorized partner facilities and local collector hubs.
         </p>
@@ -47,7 +47,7 @@ export default function CollectionMap() {
       </div>
 
       <div className="hub-list">
-        <h3>Designated Transfer Locations</h3>
+        <h3>Drop-off points</h3>
         <div className="hub-grid">
           {COLLECTION_HUBS.map((hub) => (
             <div key={hub.id} className="hub-card">

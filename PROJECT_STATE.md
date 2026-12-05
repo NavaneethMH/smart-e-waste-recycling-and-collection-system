@@ -136,7 +136,14 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
       - Category Head: `86.67%` accuracy, `0.8676` macro-F1, `0.8676` weighted-F1 (support: 9 per class).
       - Condition Head: Excluded (`condition_weight=0.0`, no gradients, no metrics reported).
     - Production Weights Preserved: `ml/weights/ewaste_resnet18.pth` (`sha256: a4073fd0aa13b566`) untouched.
-  - Stage 5 (Independent evaluation): Not started
+  - Stage 5 (Independent evaluation): **Completed & Verified — NO-GO for autonomous production classification (Awaiting user decision before Stage 6)**
+    - Checkpoint Evaluated: `ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt` (Epoch 7, `sha256: 112003d77620d5e9`).
+    - Locked Test Set Results (45 electronic + 16 non-electronic):
+      - Semantic Validation: `100.00%` accuracy (`FP=0`, `FN=0`, `ECE=0.0025`).
+      - Category Classification: `77.78%` accuracy (`35/45`, 95% Wilson CI `[0.6373, 0.8746]`), Macro-F1 `0.7838`, `ECE=0.0890`.
+      - Condition Head: Excluded (no metrics reported; physical inspection remains authoritative).
+    - Target Comparison: Below aspirational targets (90% overall accuracy, 85% per-class recall/F1).
+    - Evaluation Script & Logs: `ml/evaluate_stage5.py`, `ml/logs/stage5_evaluation_results.json`.
   - Stage 6 (Backend integration): Not started
 - **Mandatory Operating Protocol:**
   - Locate and review `Smart_E_Waste_AI_Model_Improvement_Roadmap.pdf` before and after every stage.

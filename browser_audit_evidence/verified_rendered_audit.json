@@ -1,0 +1,322 @@
+{
+  "viewports": {
+    "customer_desktop": {
+      "role": "customer",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_desktop.png",
+      "layout": {
+        "clientWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "My E-Waste Portal"
+          }
+        ],
+        "renderedHeading": "My E-Waste Portal",
+        "buttonCount": 10,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "customer_tablet": {
+      "role": "customer",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_tablet.png",
+      "layout": {
+        "clientWidth": 753,
+        "scrollWidth": 805,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "My E-Waste Portal"
+          }
+        ],
+        "renderedHeading": "My E-Waste Portal",
+        "buttonCount": 10,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "customer_mobile": {
+      "role": "customer",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_mobile.png",
+      "layout": {
+        "clientWidth": 375,
+        "scrollWidth": 468,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "My E-Waste Portal"
+          }
+        ],
+        "renderedHeading": "My E-Waste Portal",
+        "buttonCount": 10,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "org_admin_desktop": {
+      "role": "org_admin",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_desktop.png",
+      "layout": {
+        "clientWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Alpha Recyclers Ltd Portal"
+          }
+        ],
+        "renderedHeading": "Alpha Recyclers Ltd Portal",
+        "buttonCount": 12,
+        "touchTargetUsability": "PASSED"
+      }
+    },
+    "org_admin_tablet": {
+      "role": "org_admin",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_tablet.png",
+      "layout": {
+        "clientWidth": 753,
+        "scrollWidth": 889,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Alpha Recyclers Ltd Portal"
+          }
+        ],
+        "renderedHeading": "Alpha Recyclers Ltd Portal",
+        "buttonCount": 12,
+        "touchTargetUsability": "PASSED"
+      }
+    },
+    "org_admin_mobile": {
+      "role": "org_admin",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_mobile.png",
+      "layout": {
+        "clientWidth": 375,
+        "scrollWidth": 492,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Alpha Recyclers Ltd Portal"
+          }
+        ],
+        "renderedHeading": "Alpha Recyclers Ltd Portal",
+        "buttonCount": 12,
+        "touchTargetUsability": "PASSED"
+      }
+    },
+    "collector_desktop": {
+      "role": "collector",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_desktop.png",
+      "layout": {
+        "clientWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Field Operations Desk"
+          }
+        ],
+        "renderedHeading": "Field Operations Desk",
+        "buttonCount": 6,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "collector_tablet": {
+      "role": "collector",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_tablet.png",
+      "layout": {
+        "clientWidth": 768,
+        "scrollWidth": 768,
+        "hasHorizontalOverflow": false,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Field Operations Desk"
+          }
+        ],
+        "renderedHeading": "Field Operations Desk",
+        "buttonCount": 6,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "collector_mobile": {
+      "role": "collector",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_mobile.png",
+      "layout": {
+        "clientWidth": 375,
+        "scrollWidth": 422,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Field Operations Desk"
+          }
+        ],
+        "renderedHeading": "Field Operations Desk",
+        "buttonCount": 6,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "admin_desktop": {
+      "role": "admin",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_desktop.png",
+      "layout": {
+        "clientWidth": 1265,
+        "scrollWidth": 1265,
+        "hasHorizontalOverflow": false,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Platform Administration Hub"
+          },
+          {
+            "tag": "H3",
+            "text": "No users registered"
+          }
+        ],
+        "renderedHeading": "Platform Administration Hub",
+        "buttonCount": 9,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "admin_tablet": {
+      "role": "admin",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_tablet.png",
+      "layout": {
+        "clientWidth": 753,
+        "scrollWidth": 1013,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Platform Administration Hub"
+          },
+          {
+            "tag": "H3",
+            "text": "No users registered"
+          }
+        ],
+        "renderedHeading": "Platform Administration Hub",
+        "buttonCount": 9,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "admin_mobile": {
+      "role": "admin",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_mobile.png",
+      "layout": {
+        "clientWidth": 375,
+        "scrollWidth": 595,
+        "hasHorizontalOverflow": true,
+        "headingList": [
+          {
+            "tag": "H2",
+            "text": "Platform Administration Hub"
+          },
+          {
+            "tag": "H3",
+            "text": "No users registered"
+          }
+        ],
+        "renderedHeading": "Platform Administration Hub",
+        "buttonCount": 9,
+        "touchTargetUsability": "REVIEW"
+      }
+    }
+  },
+  "focus_order": [
+    {
+      "tag": "DIV",
+      "role": "link",
+      "text": "Smart E-Waste\nRECYCLING & COLL",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(59, 130, 246)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "menuitem",
+      "text": "Admin Hub",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(55, 132, 235)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "menuitem",
+      "text": "Users",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(72, 135, 237)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "menuitem",
+      "text": "Submissions",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(82, 139, 230)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "menuitem",
+      "text": "Logistics",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(72, 135, 237)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "menuitem",
+      "text": "Organisations",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(72, 135, 237)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "menuitem",
+      "text": "Map",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(82, 139, 230)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "button",
+      "text": "Log out",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(72, 135, 237)"
+    }
+  ]
+}

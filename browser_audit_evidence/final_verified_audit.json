@@ -1,0 +1,264 @@
+{
+  "color_contrast_audit": {
+    "text_primary_on_surface1": {
+      "ratio": 16.08,
+      "wcag_target": 4.5,
+      "passes": true
+    },
+    "text_primary_on_canvas": {
+      "ratio": 17.51,
+      "wcag_target": 4.5,
+      "passes": true
+    },
+    "text_secondary_on_surface1": {
+      "ratio": 6.87,
+      "wcag_target": 4.5,
+      "passes": true
+    },
+    "eco_accent_on_canvas": {
+      "ratio": 5.09,
+      "wcag_target": 3,
+      "passes": true
+    }
+  },
+  "viewport_audits": {
+    "customer_desktop": {
+      "role": "customer",
+      "viewport": "desktop",
+      "resolution": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_desktop.png",
+      "layout": {
+        "viewportWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "customer_tablet": {
+      "role": "customer",
+      "viewport": "tablet",
+      "resolution": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_tablet.png",
+      "layout": {
+        "viewportWidth": 768,
+        "scrollWidth": 768,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "customer_mobile": {
+      "role": "customer",
+      "viewport": "mobile",
+      "resolution": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_mobile.png",
+      "layout": {
+        "viewportWidth": 375,
+        "scrollWidth": 375,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "org_admin_desktop": {
+      "role": "org_admin",
+      "viewport": "desktop",
+      "resolution": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_desktop.png",
+      "layout": {
+        "viewportWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "org_admin_tablet": {
+      "role": "org_admin",
+      "viewport": "tablet",
+      "resolution": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_tablet.png",
+      "layout": {
+        "viewportWidth": 768,
+        "scrollWidth": 768,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "org_admin_mobile": {
+      "role": "org_admin",
+      "viewport": "mobile",
+      "resolution": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_mobile.png",
+      "layout": {
+        "viewportWidth": 375,
+        "scrollWidth": 375,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "collector_desktop": {
+      "role": "collector",
+      "viewport": "desktop",
+      "resolution": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_desktop.png",
+      "layout": {
+        "viewportWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "collector_tablet": {
+      "role": "collector",
+      "viewport": "tablet",
+      "resolution": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_tablet.png",
+      "layout": {
+        "viewportWidth": 768,
+        "scrollWidth": 768,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "collector_mobile": {
+      "role": "collector",
+      "viewport": "mobile",
+      "resolution": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_mobile.png",
+      "layout": {
+        "viewportWidth": 375,
+        "scrollWidth": 375,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "admin_desktop": {
+      "role": "admin",
+      "viewport": "desktop",
+      "resolution": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_desktop.png",
+      "layout": {
+        "viewportWidth": 1280,
+        "scrollWidth": 1280,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "admin_tablet": {
+      "role": "admin",
+      "viewport": "tablet",
+      "resolution": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_tablet.png",
+      "layout": {
+        "viewportWidth": 768,
+        "scrollWidth": 768,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    },
+    "admin_mobile": {
+      "role": "admin",
+      "viewport": "mobile",
+      "resolution": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_mobile.png",
+      "layout": {
+        "viewportWidth": 375,
+        "scrollWidth": 375,
+        "hasHorizontalOverflow": false,
+        "headingCount": 1,
+        "renderedHeading": "Sign In to Your Account",
+        "buttonCount": 2,
+        "touchTargetUsability": "REVIEW"
+      }
+    }
+  },
+  "keyboard_tab_chain": [
+    {
+      "tag": "DIV",
+      "role": "link",
+      "text": "Smart E-Waste\nRECYCLING & COLL",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(59, 130, 246)"
+    },
+    {
+      "tag": "INPUT",
+      "role": "input",
+      "text": "",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(241, 245, 249)"
+    },
+    {
+      "tag": "INPUT",
+      "role": "input",
+      "text": "",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(241, 245, 249)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "button",
+      "text": "Sign In",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(59, 130, 246)"
+    },
+    {
+      "tag": "BUTTON",
+      "role": "button",
+      "text": "Register as Customer",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(59, 130, 246)"
+    },
+    {
+      "tag": "DIV",
+      "role": "link",
+      "text": "Smart E-Waste\nRECYCLING & COLL",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(59, 130, 246)"
+    },
+    {
+      "tag": "INPUT",
+      "role": "input",
+      "text": "",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(241, 245, 249)"
+    }
+  ]
+}

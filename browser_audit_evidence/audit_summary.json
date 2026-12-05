@@ -1,0 +1,89 @@
+{
+  "viewport_audits": {
+    "customer_desktop": {
+      "role": "customer",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_desktop.png",
+      "metrics": {}
+    },
+    "customer_tablet": {
+      "role": "customer",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_tablet.png",
+      "metrics": {}
+    },
+    "customer_mobile": {
+      "role": "customer",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_mobile.png",
+      "metrics": {}
+    },
+    "org_admin_desktop": {
+      "role": "org_admin",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_desktop.png",
+      "metrics": {}
+    },
+    "org_admin_tablet": {
+      "role": "org_admin",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_tablet.png",
+      "metrics": {}
+    },
+    "org_admin_mobile": {
+      "role": "org_admin",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_mobile.png",
+      "metrics": {}
+    },
+    "collector_desktop": {
+      "role": "collector",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_desktop.png",
+      "metrics": {}
+    },
+    "collector_tablet": {
+      "role": "collector",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_tablet.png",
+      "metrics": {}
+    },
+    "collector_mobile": {
+      "role": "collector",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_mobile.png",
+      "metrics": {}
+    },
+    "admin_desktop": {
+      "role": "admin",
+      "viewport": "desktop",
+      "dimensions": "1280x800",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_desktop.png",
+      "metrics": {}
+    },
+    "admin_tablet": {
+      "role": "admin",
+      "viewport": "tablet",
+      "dimensions": "768x1024",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_tablet.png",
+      "metrics": {}
+    },
+    "admin_mobile": {
+      "role": "admin",
+      "viewport": "mobile",
+      "dimensions": "375x812",
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_mobile.png",
+      "metrics": {}
+    }
+  },
+  "keyboard_navigation": []
+}

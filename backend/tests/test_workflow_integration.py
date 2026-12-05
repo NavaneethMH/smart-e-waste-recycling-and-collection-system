@@ -66,8 +66,8 @@ def test_end_to_end_workflow():
 
     # 3. Customer Uploads Multi-Angle Images for AI Assessment
     # Using existing synthetic test images
-    img1_path = "ml/data/test/phones/IMG_00061.jpg"
-    img2_path = "ml/data/test/phones/IMG_00062.jpg"
+    img1_path = "ml/data_v2/test/phones/EWV2_PHO_0052.jpg"
+    img2_path = "ml/data_v2/test/phones/EWV2_PHO_0053.jpg"
 
     with open(img1_path, "rb") as f1, open(img2_path, "rb") as f2:
         files = [
@@ -259,7 +259,7 @@ def test_multi_organization_marketplace_end_to_end_workflow():
     item_id = sub_res.json()["id"]
 
     # 3. Customer Uploads Images -> Triggers AI Assessment & Marketplace Valuation Engine
-    img_path = "ml/data/test/phones/IMG_00061.jpg"
+    img_path = "ml/data_v2/test/phones/EWV2_PHO_0052.jpg"
     with open(img_path, "rb") as f:
         upload_res = client.post(
             f"/api/v1/items/{item_id}/upload-and-assess",

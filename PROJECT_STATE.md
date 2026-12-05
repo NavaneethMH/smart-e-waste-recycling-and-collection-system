@@ -144,7 +144,12 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
       - Condition Head: Excluded (no metrics reported; physical inspection remains authoritative).
     - Target Comparison: Below aspirational targets (90% overall accuracy, 85% per-class recall/F1).
     - Evaluation Script & Logs: `ml/evaluate_stage5.py`, `ml/logs/stage5_evaluation_results.json`.
-  - Stage 6 (Backend integration): Not started
+  - Stage 6 (Backend integration): **Completed & Hardened (Restricted Shadow Mode — Uncommitted, Awaiting Push Authorization)**
+    - Shadow Mode Service: `backend/app/services/shadow_inference_service.py` (loads `ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt` once with thread-safe `threading.Lock`, uses Stage 5 preprocessing & class mappings, excludes condition head, logs to `ml/logs/shadow_predictions.jsonl` with 5 MB rotation, isolates all inference/log errors).
+    - Endpoint Integration: `backend/app/api/v1/endpoints/items.py` schedules shadow inference via FastAPI `BackgroundTasks` on eligible submissions (`SHADOW_MODEL_ENABLED=True`), keeping customer-facing predictions, valuations, and offers 100% isolated.
+    - Configuration & Rollback: `backend/app/core/config.py` (`SHADOW_MODEL_ENABLED`, `SHADOW_MODEL_WEIGHTS_PATH`, `SHADOW_MODEL_VERSION`, `SHADOW_LOG_PATH`).
+    - Verification: `test_shadow_mode.py` (5/5), `test_category_safeguards.py` (2/2), `test_marketplace_isolation.py` (7/7), `test_workflow_integration.py` (2/2) — 16/16 passed in 17.31s (outside Windows sandbox); ML unit tests 13/13 passed.
+    - Production Weights Preserved: `ml/weights/ewaste_resnet18.pth` (`sha256: a4073fd0aa13b566`) untouched.
 - **Mandatory Operating Protocol:**
   - Locate and review `Smart_E_Waste_AI_Model_Improvement_Roadmap.pdf` before and after every stage.
   - Strict stage approval gates: Stop execution after presenting the Roadmap Compliance Report for each stage and wait for explicit user approval before proceeding.

@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     MODEL_WEIGHTS_PATH: str = "./ml/weights/ewaste_resnet18.pth"
     CONFIDENCE_THRESHOLD: float = 0.70
 
+    # Stage 6: Restricted Shadow Mode (Candidate Model)
+    SHADOW_MODEL_ENABLED: bool = True
+    SHADOW_MODEL_WEIGHTS_PATH: str = "./ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt"
+    SHADOW_MODEL_VERSION: str = "resnet18_v2_epoch7_shadow"
+    SHADOW_LOG_PATH: str = "./ml/logs/shadow_predictions.jsonl"
+
     @field_validator("SECRET_KEY")
     @classmethod
     def validate_secret_key(cls, v: str) -> str:

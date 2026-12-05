@@ -2,7 +2,7 @@ import os
 import shutil
 from pathlib import Path
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
 from backend.app.core.config import settings
@@ -19,6 +19,7 @@ from backend.app.api.v1.endpoints.auth import get_current_user
 from backend.app.services.valuation_service import calculate_provisional_valuation, seed_default_pricing_rules
 from backend.app.services.marketplace_valuation_service import generate_marketplace_offers
 from ml.inference import EWasteInferencePipeline
+from backend.app.services.shadow_inference_service import shadow_inference_service
 
 router = APIRouter(prefix="/items", tags=["E-Waste Workflow"])
 
@@ -94,6 +95,7 @@ def get_item_workflow_detail(
 @router.post("/{item_id}/upload-and-assess")
 def upload_and_assess_images(
     item_id: str,
+    background_tasks: BackgroundTasks,
     files: List[UploadFile] = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -149,6 +151,13 @@ def upload_and_assess_images(
         }
 
     # If valid or review required, record assessment
+    if settings.SHADOW_MODEL_ENABLED:
+        background_tasks.add_task(
+            shadow_inference_service.run_shadow_inference,
+            item_id=item.id,
+            image_paths=list(saved_paths),
+        )
+
     predicted_cat = ml_result.get("predicted_category", item.item_category)
     ai_conf = ml_result.get("confidence_score", 0.0)
     manual_review = ml_result.get("manual_review_required", False)

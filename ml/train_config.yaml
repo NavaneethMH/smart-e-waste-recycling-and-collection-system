@@ -1,0 +1,46 @@
+# Stage 3: Reproducible Joint Multi-Task Training Configuration
+# Target Hardware: NVIDIA T600 Laptop GPU (4 GB VRAM)
+
+seed: 42
+device: "cuda"  # Automatically falls back to "cpu" if CUDA is unavailable
+
+data:
+  manifest_path: "ml/data/dataset_manifest_v2_1.csv"
+  electronic_base_dir: "ml/data_v2"
+  distractor_manifest_path: "ml/data/distractor_manifest.csv"
+  distractor_base_dir: "ml/data"
+  image_size: 224
+  batch_size: 16
+  num_workers: 0  # Safe default on Windows
+  pin_memory: true
+
+architecture:
+  backbone: "resnet18"
+  pretrained: true
+  num_categories: 5
+  num_conditions: 3  # Retained for architectural compatibility; excluded from training loss
+  num_semantic_classes: 2
+
+loss:
+  semantic_weight: 1.0
+  category_weight: 1.0
+  condition_weight: 0.0  # CRITICAL: Condition labels in v2.1 are UNVERIFIED_SYNTHETIC; excluded from training
+  use_class_weights: true
+
+training:
+  warmup_epochs: 3
+  joint_epochs: 17
+  optimizer: "AdamW"
+  warmup_lr: 0.001
+  joint_lr: 0.0003
+  backbone_lr_multiplier: 0.1
+  weight_decay: 0.0001
+  scheduler: "CosineAnnealingLR"
+  early_stopping_patience: 5
+
+outputs:
+  candidate_dir: "ml/weights/candidates"
+  best_checkpoint_name: "ewaste_resnet18_v2_candidate_best.pt"
+  latest_checkpoint_name: "ewaste_resnet18_v2_candidate_latest.pt"
+  log_dir: "ml/logs"
+  history_filename: "stage4_training_history.json"

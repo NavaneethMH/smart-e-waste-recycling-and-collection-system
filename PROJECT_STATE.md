@@ -121,7 +121,12 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
       - Corrective Manifest v2.1: `ml/data/dataset_manifest_v2_1.csv` (Preserves all 300 records while adding full upstream `source_class`, exact `source_record_id`, 175 device UUID groups with 0 cross-split leakage, explicit `angle_ground_truth_status=UNVERIFIED_DEFAULT`, and `condition_ground_truth_status=UNVERIFIED_SYNTHETIC`).
       - Dataset Inventories: `ml/data/stage2_dataset_inventory.json` (v2.0.0) and `ml/data/stage2_dataset_inventory_v2_1.json` (v2.1.0 with IEEE FRUCT 2022 citation and license terms).
       - Provenance Map: `ml/data/provenance_map.json`.
-  - Stage 3 (Training implementation): Not started
+  - Stage 3 (Training implementation): **Completed & Verified — Awaiting explicit user approval before Stage 4**
+    - Deliverables:
+      - Training Configuration: `ml/train_config.yaml` (NVIDIA T600 4 GB CUDA config, `batch_size=16`, AdamW, CosineAnnealingLR, 3-epoch frozen-backbone warm-up + 17-epoch joint fine-tuning, `early_stopping_patience=5`).
+      - Joint Training Pipeline: `ml/train_joint.py` (trains semantic + category heads jointly; excludes condition head loss `condition_weight=0.0` due to `UNVERIFIED_SYNTHETIC` labels; enforces locked `test` split rejection; supports resumable checkpoints and `--dry-run`).
+      - Automated Unit Tests: `ml/test_train_joint.py` (13/13 ML tests passing via `python -m unittest discover -s ml -p "test_*.py"`, plus CUDA `--dry-run` verified).
+      - Production Weights Preserved: `ml/weights/ewaste_resnet18.pth` untouched; no training executed.
   - Stage 4 (Local model training): Not started
   - Stage 5 (Independent evaluation): Not started
   - Stage 6 (Backend integration): Not started

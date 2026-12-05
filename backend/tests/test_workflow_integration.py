@@ -147,6 +147,14 @@ def test_end_to_end_workflow():
     assert decision_res.status_code == 200
     assert decision_res.json()["purchase"]["customer_approval_status"] == "approved"
     assert decision_res.json()["purchase"]["purchase_status"] == "completed"
+    # Accepting records what the customer is owed and the collector's incentive, both pending
+    payment = decision_res.json()["payment"]
+    assert payment["amount"] == 950.00
+    assert payment["payment_status"] == "pending"
+    incentives = decision_res.json()["collector_incentives"]
+    assert len(incentives) == 1
+    assert incentives[0]["incentive_amount"] == 50.0
+    assert incentives[0]["incentive_status"] == "pending"
 
     # 7. Verify Detailed Workflow Audit Trail
     detail_res = client.get(f"/api/v1/items/{item_id}", headers=cust_headers)
@@ -346,6 +354,9 @@ def test_multi_organization_marketplace_end_to_end_workflow():
     )
     assert decision_res.status_code == 200
     assert decision_res.json()["purchase"]["purchase_status"] == "completed"
+    assert decision_res.json()["payment"]["amount"] == 15000.00
+    assert decision_res.json()["payment"]["payment_status"] == "pending"
+    assert [i["collector_id"] for i in decision_res.json()["collector_incentives"]] == [collector_id]
 
     # 11. Collector Logs Handover to Certified Partner Facility
     partners_res = client.get("/api/v1/collector/partners", headers=col_headers)

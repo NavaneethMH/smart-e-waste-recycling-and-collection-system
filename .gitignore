@@ -64,3 +64,5 @@ ml/weights/*.onnx
 data/raw/
 data/processed/
 uploads/
+ml/data_v2/
+

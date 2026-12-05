@@ -40,7 +40,7 @@ def seed_default_pricing_rules(db: Session):
                 condition=condition,
                 rate=rate,
                 rate_unit="per_item",
-                source_reference="Karnataka State Pollution Control Board & Market Baseline",
+                source_reference="Platform Reference Baseline",
                 effective_from=date.today(),
                 is_active=True
             )

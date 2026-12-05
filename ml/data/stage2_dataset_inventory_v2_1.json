@@ -1,0 +1,94 @@
+{
+  "dataset_name": "Smart_EWaste_Benchmark_v2_1",
+  "version": "2.1.0",
+  "created_date": "2026-11-28",
+  "total_images": 300,
+  "splits": {
+    "train": 210,
+    "val": 45,
+    "test": 45
+  },
+  "classes": {
+    "phones": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "TrashBox (NITK)"
+      ]
+    },
+    "computers": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "GIZ E-Waste Dataset"
+      ]
+    },
+    "tvs": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "GIZ E-Waste Dataset"
+      ]
+    },
+    "cables": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "TrashBox (NITK)"
+      ]
+    },
+    "appliances": {
+      "total": 60,
+      "train": 42,
+      "val": 9,
+      "test": 9,
+      "sources": [
+        "GIZ E-Waste Dataset"
+      ]
+    }
+  },
+  "provenance_metadata": {
+    "manifest_file": "ml/data/dataset_manifest_v2_1.csv",
+    "previous_version": "ml/data/dataset_manifest_v2.csv (preserved)",
+    "source_representation_analysis": {
+      "phones": {
+        "primary_source": "TrashBox (smartphones)",
+        "cross_source_options": "TrashBox has 219 items; GIZ contains 0 smartphone annotations."
+      },
+      "cables": {
+        "primary_source": "TrashBox (electrical cables)",
+        "cross_source_options": "TrashBox has 554 items; GIZ contains 0 cable annotations."
+      },
+      "computers": {
+        "primary_source": "GIZ (Laptops, Computers)",
+        "cross_source_options": "TrashBox laptops folder has 400 images for potential cross-source representation."
+      },
+      "tvs": {
+        "primary_source": "GIZ (TV)",
+        "cross_source_options": "TrashBox lacks a discrete TV category."
+      },
+      "appliances": {
+        "primary_source": "GIZ (Fridges, Microwave, ACs)",
+        "cross_source_options": "TrashBox small appliances folder has 740 images for potential cross-source representation."
+      }
+    },
+    "single_view_limitation": "Publisher datasets (TrashBox and GIZ) provide single 2D captures per item without multiple calibrated camera angles. Angle labels flagged as UNVERIFIED_DEFAULT.",
+    "condition_labels_limitation": "Publisher datasets do not provide ground-truth physical condition ratings. Condition labels flagged as UNVERIFIED_SYNTHETIC.",
+    "device_session_grouping": "TrashBox lacks device/session IDs. GIZ provides 8-hex UUID prefixes per device; all 175 GIZ groups verified with 0 cross-split leakage.",
+    "trashbox_citation_and_terms": {
+      "paper_title": "TrashBox: Trash Detection and Classification using Quantum Transfer Learning",
+      "conference": "31st IEEE Conference of Open Innovations Association (FRUCT), University of Helsinki, 2022",
+      "doi": "10.23919/FRUCT54823.2022.9770922",
+      "license_type": "Academic & Educational Research with Citation",
+      "permitted_use": "Permitted for research, benchmarking, and internal non-commercial model development."
+    }
+  }
+}

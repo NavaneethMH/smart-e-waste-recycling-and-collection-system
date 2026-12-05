@@ -1,0 +1,209 @@
+{
+  "checkpoint": {
+    "path": "ml\\weights\\candidates\\ewaste_resnet18_v2_candidate_best.pt",
+    "sha256": "112003d77620d5e9f40e2c49ebd471d3011b24895888c3a5be1cfa3edf00150a",
+    "epoch": 7,
+    "val_loss": 0.3181
+  },
+  "semantic_test_metrics": {
+    "accuracy": 1.0,
+    "correct": 69,
+    "total": 69,
+    "wilson_95_ci": [
+      0.9473,
+      1.0
+    ],
+    "macro_f1": 1.0,
+    "weighted_f1": 1.0,
+    "per_class": {
+      "non_electronic": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 24
+      },
+      "electronic": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 45
+      }
+    },
+    "confusion_matrix": [
+      [
+        24,
+        0
+      ],
+      [
+        0,
+        45
+      ]
+    ]
+  },
+  "category_test_metrics": {
+    "accuracy": 0.7778,
+    "correct": 35,
+    "total": 45,
+    "wilson_95_ci": [
+      0.6373,
+      0.8746
+    ],
+    "macro_f1": 0.7838,
+    "weighted_f1": 0.7838,
+    "per_class": {
+      "phones": {
+        "precision": 1.0,
+        "recall": 0.8889,
+        "f1": 0.9412,
+        "support": 9
+      },
+      "computers": {
+        "precision": 1.0,
+        "recall": 0.7778,
+        "f1": 0.875,
+        "support": 9
+      },
+      "tvs": {
+        "precision": 0.5455,
+        "recall": 0.6667,
+        "f1": 0.6,
+        "support": 9
+      },
+      "cables": {
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9474,
+        "support": 9
+      },
+      "appliances": {
+        "precision": 0.5556,
+        "recall": 0.5556,
+        "f1": 0.5556,
+        "support": 9
+      }
+    },
+    "confusion_matrix": [
+      [
+        8,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        7,
+        1,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        6,
+        0,
+        3
+      ],
+      [
+        0,
+        0,
+        0,
+        9,
+        0
+      ],
+      [
+        0,
+        0,
+        4,
+        0,
+        5
+      ]
+    ]
+  },
+  "calibration": {
+    "category_ece": 0.089,
+    "semantic_ece": 0.0025
+  },
+  "misclassified_category_samples": [
+    {
+      "image_id": "EWV2_PHO_0059.jpg",
+      "source": "TrashBox (NITK)",
+      "source_class": "smartphones",
+      "true_category": "phones",
+      "pred_category": "cables",
+      "confidence": 0.9856
+    },
+    {
+      "image_id": "EWV2_COM_0119.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "Computers",
+      "true_category": "computers",
+      "pred_category": "appliances",
+      "confidence": 0.5039
+    },
+    {
+      "image_id": "EWV2_COM_0120.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "Laptops",
+      "true_category": "computers",
+      "pred_category": "tvs",
+      "confidence": 0.4379
+    },
+    {
+      "image_id": "EWV2_TVS_0172.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "TV",
+      "true_category": "tvs",
+      "pred_category": "appliances",
+      "confidence": 0.5441
+    },
+    {
+      "image_id": "EWV2_TVS_0174.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "TV",
+      "true_category": "tvs",
+      "pred_category": "appliances",
+      "confidence": 0.4703
+    },
+    {
+      "image_id": "EWV2_TVS_0180.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "TV",
+      "true_category": "tvs",
+      "pred_category": "appliances",
+      "confidence": 0.7366
+    },
+    {
+      "image_id": "EWV2_APP_0292.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "Microwave",
+      "true_category": "appliances",
+      "pred_category": "tvs",
+      "confidence": 0.686
+    },
+    {
+      "image_id": "EWV2_APP_0293.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "Microwave",
+      "true_category": "appliances",
+      "pred_category": "tvs",
+      "confidence": 0.6776
+    },
+    {
+      "image_id": "EWV2_APP_0295.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "ACs",
+      "true_category": "appliances",
+      "pred_category": "tvs",
+      "confidence": 0.6091
+    },
+    {
+      "image_id": "EWV2_APP_0299.jpg",
+      "source": "GIZ E-Waste Dataset",
+      "source_class": "Microwave",
+      "true_category": "appliances",
+      "pred_category": "tvs",
+      "confidence": 0.7685
+    }
+  ]
+}

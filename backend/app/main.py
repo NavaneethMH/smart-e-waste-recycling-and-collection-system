@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.app.core.database import engine, Base, get_db
-from backend.app.api.v1.endpoints import auth, items, admin, collector
+from backend.app.api.v1.endpoints import auth, items, admin, collector, organizations
 
 # Create DB tables
 Base.metadata.create_all(bind=engine)
@@ -28,6 +28,7 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(items.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
 app.include_router(collector.router, prefix="/api/v1")
+app.include_router(organizations.router, prefix="/api/v1")
 
 @app.get("/health", tags=["System"])
 def health_check(db: Session = Depends(get_db)):

@@ -45,13 +45,13 @@ def validate_image_file(image_path: str) -> Tuple[bool, str, Dict[str, any]]:
     laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
     mean_brightness = np.mean(gray)
 
-    is_blurry = laplacian_var < BLUR_LAPLACIAN_THRESHOLD
-    is_too_dark = mean_brightness < DARK_BRIGHTNESS_THRESHOLD
+    is_blurry = bool(laplacian_var < BLUR_LAPLACIAN_THRESHOLD)
+    is_too_dark = bool(mean_brightness < DARK_BRIGHTNESS_THRESHOLD)
 
     metadata = {
-        "width": w,
-        "height": h,
-        "channels": c,
+        "width": int(w),
+        "height": int(h),
+        "channels": int(c),
         "file_size_mb": round(file_size_mb, 3),
         "laplacian_var": round(float(laplacian_var), 2),
         "mean_brightness": round(float(mean_brightness), 2),
@@ -122,3 +122,64 @@ def verify_dataset_structure(base_dir: str) -> Dict[str, any]:
                 report["total_images"] += len(imgs)
 
     return report
+
+
+def evaluate_image_content_eligibility(
+    image_input: any,
+    confidence_score: Optional[float] = None
+) -> Tuple[str, str, Dict[str, any]]:
+    """
+    Evaluate an uploaded image under the 3-outcome validation protocol:
+    - 'ACCEPTED': Valid photo of an electronic item with sufficient quality and confidence.
+    - 'REVIEW_REQUIRED': Borderline quality, blur/lighting anomalies, or confidence in [0.40, 0.70).
+    - 'REJECTED': Corrupt, excessively dark/monochrome, or confidence < 0.40 (unrelated non-electronic).
+    """
+    if isinstance(image_input, (str, Path)):
+        is_valid, msg, meta = validate_image_file(str(image_input))
+        if not is_valid:
+            return "REJECTED", msg, meta
+        img = cv2.imread(str(image_input))
+    elif isinstance(image_input, np.ndarray):
+        img = image_input
+        meta = {
+            "width": img.shape[1],
+            "height": img.shape[0],
+            "channels": img.shape[2] if len(img.shape) > 2 else 1
+        }
+    else:
+        return "REJECTED", "Unsupported image format or object", {}
+
+    # Photometric analysis
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if len(img.shape) > 2 else img
+    mean_val = float(np.mean(gray))
+    std_val = float(np.std(gray))
+    laplacian_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+    meta["mean_brightness"] = round(mean_val, 2)
+    meta["variance"] = round(std_val, 2)
+    meta["laplacian_var"] = round(laplacian_var, 2)
+
+    # 1. Darkness / washed out rejection
+    if mean_val < DARK_BRIGHTNESS_THRESHOLD:
+        return "REJECTED", "Image is excessively dark", meta
+    if std_val < 10.0:  # Flat solid color/monochrome
+        return "REJECTED", "Image has insufficient visual variance (solid or blank surface)", meta
+
+    # 2. Quality review requirement
+    if laplacian_var < BLUR_LAPLACIAN_THRESHOLD:
+        return "REVIEW_REQUIRED", "Image is blurry; physical review required", meta
+    if mean_val > 245.0:
+        return "REVIEW_REQUIRED", "Image is overexposed; physical review required", meta
+
+    # 3. Confidence gating (if ML confidence score supplied)
+    if confidence_score is not None:
+        meta["confidence_score"] = float(confidence_score)
+        if confidence_score >= 0.70:
+            return "ACCEPTED", "Valid electronic item detected with high confidence", meta
+        elif confidence_score >= 0.40:
+            return "REVIEW_REQUIRED", f"Low model confidence ({confidence_score:.2f}); manual review required", meta
+        else:
+            return "REJECTED", f"Unrelated or non-electronic content detected (confidence {confidence_score:.2f} < 0.40)", meta
+
+    return "ACCEPTED", "Image passes quality validation", meta
+

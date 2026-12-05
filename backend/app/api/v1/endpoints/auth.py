@@ -58,6 +58,51 @@ def require_roles(allowed_roles: list[str]):
 
 require_admin = require_roles(["admin"])
 require_collector = require_roles(["collector", "admin"])
+require_org_admin = require_roles(["org_admin"])
+require_org_member = require_roles(["org_admin", "collector"])
+
+
+def get_current_org_principal(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Extracts and validates organization tenant context for authenticated principal.
+    Enforces that:
+    1. User has an active organization membership.
+    2. The organization exists, is active, and is verified (or pending for profile inspection).
+    Returns (user, organization, employee_record).
+    """
+    from backend.app.models.models import OrganizationEmployee, Organization
+
+    employee = db.query(OrganizationEmployee).filter(
+        OrganizationEmployee.user_id == current_user.id,
+        OrganizationEmployee.is_active == True
+    ).first()
+
+    if not employee:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User is not affiliated with any active organization"
+        )
+
+    organization = db.query(Organization).filter(
+        Organization.id == employee.organization_id
+    ).first()
+
+    if not organization or not organization.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organization is inactive or does not exist"
+        )
+
+    if organization.verification_status == "suspended":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organization has been suspended"
+        )
+
+    return current_user, organization, employee
 
 
 

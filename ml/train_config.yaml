@@ -10,7 +10,7 @@ data:
   distractor_manifest_path: "ml/data/distractor_manifest.csv"
   distractor_base_dir: "ml/data"
   image_size: 224
-  batch_size: 16
+  batch_size: 8
   num_workers: 0  # Safe default on Windows
   pin_memory: true
 

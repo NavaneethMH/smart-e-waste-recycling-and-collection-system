@@ -16,6 +16,7 @@ CRITICAL SAFEGUARDS:
 import argparse
 import json
 import random
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -410,7 +411,12 @@ def train_from_config(config_path: Path, resume_path: Optional[Path] = None, dry
     log_path = Path(out_cfg["log_dir"]) / out_cfg["history_filename"]
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(device)
+    train_start_time = time.time()
+
     for epoch in range(start_epoch, total_epochs + 1):
+        epoch_start = time.time()
         if epoch == warmup_epochs + 1:
             set_backbone_trainable(model, True)
             optimizer = optim.AdamW(
@@ -434,10 +440,30 @@ def train_from_config(config_path: Path, resume_path: Optional[Path] = None, dry
         )
         scheduler.step()
 
-        record = {"epoch": epoch, "phase": "warmup" if epoch <= warmup_epochs else "joint", "train": train_metrics, "val": val_metrics}
+        peak_vram_mb = (
+            torch.cuda.max_memory_allocated(device) / (1024 * 1024)
+            if device.type == "cuda"
+            else 0.0
+        )
+        phase_name = "warmup" if epoch <= warmup_epochs else "joint"
+        record = {
+            "epoch": epoch,
+            "phase": phase_name,
+            "epoch_seconds": round(time.time() - epoch_start, 2),
+            "peak_vram_mb": round(peak_vram_mb, 2),
+            "train": train_metrics,
+            "val": val_metrics,
+        }
         history.append(record)
         with open(log_path, "w", encoding="utf-8") as f:
             json.dump(history, f, indent=2)
+
+        print(
+            f"Epoch {epoch:02d}/{total_epochs} [{phase_name}] "
+            f"TrainLoss={train_metrics['loss']:.4f} ValLoss={val_metrics['loss']:.4f} "
+            f"ValSemAcc={val_metrics['sem_acc']:.2%} ValCatAcc={val_metrics['cat_acc']:.2%} "
+            f"VRAM={peak_vram_mb:.1f}MB"
+        )
 
         if val_metrics["loss"] < best_val_loss:
             best_val_loss = val_metrics["loss"]
@@ -448,7 +474,11 @@ def train_from_config(config_path: Path, resume_path: Optional[Path] = None, dry
 
         save_checkpoint(latest_path, model, optimizer, scheduler, epoch, best_val_loss, patience_counter, cfg, history)
         if patience_counter >= patience:
+            print(f"Early stopping triggered at epoch {epoch} (patience={patience}).")
             break
+
+    total_duration = round(time.time() - train_start_time, 2)
+    print(f"Training finished in {total_duration}s. Best val_loss={best_val_loss:.4f}")
 
 
 if __name__ == "__main__":

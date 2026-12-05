@@ -127,7 +127,15 @@ All foundational specifications and architecture blueprints are in [`docs/`](doc
       - Joint Training Pipeline: `ml/train_joint.py` (trains semantic + category heads jointly; excludes condition head loss `condition_weight=0.0` due to `UNVERIFIED_SYNTHETIC` labels; enforces locked `test` split rejection; supports resumable checkpoints and `--dry-run`).
       - Automated Unit Tests: `ml/test_train_joint.py` (13/13 ML tests passing via `python -m unittest discover -s ml -p "test_*.py"`, plus CUDA `--dry-run` verified).
       - Production Weights Preserved: `ml/weights/ewaste_resnet18.pth` untouched; no training executed.
-  - Stage 4 (Local model training): Not started
+  - Stage 4 (Local model training): **Completed & Verified — Awaiting explicit user approval before Stage 5**
+    - Hardware & Config: NVIDIA T600 Laptop GPU (4 GB VRAM), `batch_size=8`, `AdamW`, `CosineAnnealingLR`, 3-epoch frozen-backbone warm-up + joint fine-tuning, early stopping (`patience=5`) triggered at Epoch 12.
+    - Training Duration & VRAM: `570.47s`, peak VRAM `372.3 MB`.
+    - Best Candidate Checkpoint: `ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt` (Epoch 7, `val_loss=0.3181`).
+    - Validation Metrics (Val Split Only; Test Split Locked):
+      - Semantic Head: `100.00%` accuracy, `1.0000` macro-F1 (support: 16 non-electronic, 45 electronic).
+      - Category Head: `86.67%` accuracy, `0.8676` macro-F1, `0.8676` weighted-F1 (support: 9 per class).
+      - Condition Head: Excluded (`condition_weight=0.0`, no gradients, no metrics reported).
+    - Production Weights Preserved: `ml/weights/ewaste_resnet18.pth` (`sha256: a4073fd0aa13b566`) untouched.
   - Stage 5 (Independent evaluation): Not started
   - Stage 6 (Backend integration): Not started
 - **Mandatory Operating Protocol:**

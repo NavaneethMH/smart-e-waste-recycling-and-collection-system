@@ -27,11 +27,13 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
 
-    MODEL_WEIGHTS_PATH: str = "./ml/weights/ewaste_resnet18.pth"
+    # v2 model is live; the v1 weights stay at ./ml/weights/ewaste_resnet18.pth for rollback
+    MODEL_WEIGHTS_PATH: str = "./ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt"
     CONFIDENCE_THRESHOLD: float = 0.70
 
     # Stage 6: Restricted Shadow Mode (Candidate Model)
-    SHADOW_MODEL_ENABLED: bool = True
+    # Off: the shadow candidate is now the live model, so shadowing it would only log duplicates
+    SHADOW_MODEL_ENABLED: bool = False
     SHADOW_MODEL_WEIGHTS_PATH: str = "./ml/weights/candidates/ewaste_resnet18_v2_candidate_best.pt"
     SHADOW_MODEL_VERSION: str = "resnet18_v2_epoch7_shadow"
     SHADOW_LOG_PATH: str = "./ml/logs/shadow_predictions.jsonl"

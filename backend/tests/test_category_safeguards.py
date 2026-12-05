@@ -88,8 +88,8 @@ def test_category_consistency_safeguard_and_premature_purchase_prevention(setup_
     assert sub_res.status_code == 201
     item_id = sub_res.json()["id"]
 
-    # 3. Customer uploads test image (which model classifies as cables)
-    img_path = "ml/data/test/phones/IMG_00061.jpg"
+    # 3. Customer uploads a photo of a cable, so the model disagrees with the declared "phones"
+    img_path = "ml/data_v2/test/cables/EWV2_CAB_0112.jpg"
     with open(img_path, "rb") as f:
         up_res = client.post(
             f"/api/v1/items/{item_id}/upload-and-assess",
@@ -154,7 +154,7 @@ def test_unset_category_enforces_manual_review(setup_db):
     assert sub_res.status_code == 201
     item_id = sub_res.json()["id"]
 
-    img_path = "ml/data/test/phones/IMG_00061.jpg"
+    img_path = "ml/data_v2/test/phones/EWV2_PHO_0052.jpg"
     with open(img_path, "rb") as f:
         up_res = client.post(
             f"/api/v1/items/{item_id}/upload-and-assess",

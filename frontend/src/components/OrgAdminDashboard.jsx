@@ -5,8 +5,8 @@ import {
 } from "../services/api";
 import {
   BarChart2, Settings, FileText, Send, UserCheck,
-  CheckCircle, AlertTriangle, RefreshCw, Plus, XCircle,
-  ShieldCheck, Building2, Info, Users, Truck
+  CheckCircle, AlertTriangle, RefreshCw, XCircle,
+  ShieldCheck, Building2, Info, Truck
 } from "lucide-react";
 
 // Must match the AI model's categories (ml/inference.py): offers are matched on the predicted category.
@@ -459,10 +459,10 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
         <div className="section-title" style={{ marginBottom: 0 }}>
-          <Users size={18} aria-hidden="true" /> Collector Directory ({employees.length})
+          Collectors ({employees.length})
         </div>
         <button className="primary-btn" onClick={() => setShowAdd(true)}>
-          <Plus size={15} aria-hidden="true" /> Add Collector
+          Add a collector
         </button>
       </div>
 
@@ -534,7 +534,7 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
               </div>
               <div className="btn-row">
                 <button type="submit" className="primary-btn full-width" disabled={submitting}>
-                  {submitting ? "Adding…" : "Add Collector"}
+                  {submitting ? "Adding…" : "Add collector"}
                 </button>
                 <button type="button" className="secondary-btn" onClick={() => setShowAdd(false)}>Cancel</button>
               </div>
@@ -547,8 +547,8 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
 }
 
 /* ── OrgAdminDashboard ────────────────────────────────────── */
-export default function OrgAdminDashboard({ initialTab = "overview" }) {
-  const [activeTab, setActiveTab] = useState(initialTab);
+// The navbar is the only section switcher; it passes the section to show.
+export default function OrgAdminDashboard({ activeTab = "overview" }) {
   const [profile, setProfile] = useState(null);
   const [rules, setRules] = useState([]);
   const [offers, setOffers] = useState([]);
@@ -578,19 +578,18 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
   }, []);
 
   useEffect(() => { loadAll(); }, [loadAll]);
-  useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
 
   const verificationStatus = profile?.verification_status || "pending_verification";
 
-  const tabs = [
-    { id: "overview",   label: "Overview",      icon: <BarChart2 size={15} aria-hidden="true" /> },
-    { id: "pricing",    label: "Pricing Rules",  icon: <Settings size={15} aria-hidden="true" /> },
-    { id: "offers",     label: "Issued Offers",  icon: <FileText size={15} aria-hidden="true" /> },
-    { id: "dispatch",   label: "Dispatch",       icon: <Send size={15} aria-hidden="true" /> },
-    { id: "employees",  label: "Collectors",     icon: <UserCheck size={15} aria-hidden="true" /> },
-  ];
+  const SECTION_LABELS = {
+    overview: "Overview",
+    pricing: "Pricing rules",
+    offers: "Issued offers",
+    dispatch: "Dispatch",
+    employees: "Collectors",
+  };
 
-  if (loading) return <div className="loading-state"><RefreshCw size={18} aria-hidden="true" /> Loading organisation portal…</div>;
+  if (loading) return <div className="loading-state"><RefreshCw size={18} aria-hidden="true" /> Loading…</div>;
 
   return (
     <div className="dashboard-container">
@@ -611,7 +610,7 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
           <span className={`status-badge status-${verificationStatus}`} style={{ fontSize: "0.78rem" }}>
             {verificationStatus === "verified"
               ? <><ShieldCheck size={12} aria-hidden="true" /> Verified</>
-              : verificationStatus.replace(/_/g, " ")}
+              : verificationStatus === "suspended" ? "Suspended" : "Awaiting verification"}
           </span>
         </div>
       </div>
@@ -624,40 +623,24 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
           <AlertTriangle size={18} aria-hidden="true" />
           <div>
             <strong>
-              {verificationStatus === "suspended" ? "Organisation Suspended" : "Verification Pending"}
+              {verificationStatus === "suspended" ? "Organisation suspended" : "Waiting for verification"}
             </strong>
             {" — "}
             {verificationStatus === "suspended"
-              ? "Your organisation has been suspended. Contact the platform administrator."
-              : "Platform admin review required before offers are generated for your pricing rules."}
+              ? "You can't make offers while suspended. Contact the platform administrator."
+              : "A platform admin needs to check your organisation before your pricing rules can make offers."}
           </div>
         </div>
       )}
 
-      {/* Sub-tabs */}
-      <div className="sub-tabs" role="tablist" aria-label="Organisation sections">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            className={`sub-tab ${activeTab === t.id ? "active" : ""}`}
-            onClick={() => setActiveTab(t.id)}
-            aria-selected={activeTab === t.id}
-            aria-controls={`panel-${t.id}`}
-          >
-            {t.icon} {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab panels */}
-      <div id={`panel-${activeTab}`} role="tabpanel" aria-label={tabs.find((t) => t.id === activeTab)?.label}>
+      {/* Current section */}
+      <section aria-label={SECTION_LABELS[activeTab]}>
         {activeTab === "overview" && <OverviewTab profile={profile} offers={offers} />}
         {activeTab === "pricing"  && <PricingRulesTab profile={profile} rules={rules} onRuleCreated={loadAll} />}
         {activeTab === "offers"   && <IssuedOffersTab offers={offers} />}
         {activeTab === "dispatch" && <DispatchTab offers={offers} employees={employees} onAssigned={loadAll} />}
         {activeTab === "employees" && <EmployeesTab employees={employees} onEmployeeAdded={loadAll} />}
-      </div>
+      </section>
     </div>
   );
 }

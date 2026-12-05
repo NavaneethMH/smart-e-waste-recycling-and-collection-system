@@ -12,9 +12,24 @@ export function removeAuthToken() {
   localStorage.removeItem("ewaste_token");
 }
 
-export async function apiRequest(endpoint, method = "GET", data = null) {
+// FastAPI validation errors (422) return detail as a list of {loc, msg}
+function formatErrorDetail(detail) {
+  if (!detail) return "";
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => {
+        const field = Array.isArray(d.loc) ? d.loc.filter((l) => l !== "body").join(".") : "";
+        return field ? `${field}: ${d.msg}` : d.msg;
+      })
+      .join("; ");
+  }
+  return JSON.stringify(detail);
+}
+
+export async function apiRequest(endpoint, method = "GET", data = null, extraHeaders = {}) {
   const token = getAuthToken();
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": "application/json", ...extraHeaders };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const options = { method, headers };
@@ -23,7 +38,7 @@ export async function apiRequest(endpoint, method = "GET", data = null) {
   const res = await fetch(`${API_BASE}${endpoint}`, options);
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail || `Request failed with status ${res.status}`);
+    throw new Error(formatErrorDetail(errorData.detail) || `Request failed with status ${res.status}`);
   }
   return res.json();
 }
@@ -40,7 +55,7 @@ export async function apiFormRequest(endpoint, formData) {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail || `Request failed with status ${res.status}`);
+    throw new Error(formatErrorDetail(errorData.detail) || `Request failed with status ${res.status}`);
   }
   return res.json();
 }
@@ -95,5 +110,11 @@ export const fetchAdminItems = () => apiRequest("/items/");
 export const fetchAdminCollectors = () => apiRequest("/admin/collectors");
 export const fetchAdminCollectionRequests = () => apiRequest("/admin/collection-requests");
 export const fetchAdminHandovers = () => apiRequest("/admin/handovers");
+export const markHandoverReceived = (handoverId) =>
+  apiRequest(`/admin/handovers/${handoverId}/received`, "POST");
+export const fetchAdminPartners = () => apiRequest("/admin/partners");
+export const createAdminPartner = (payload) => apiRequest("/admin/partners", "POST", payload);
+export const setAdminPartnerActive = (partnerId, isActive) =>
+  apiRequest(`/admin/partners/${partnerId}?is_active=${isActive}`, "PATCH");
 export const updateUserRole = (userId, role) =>
   apiRequest(`/admin/users/${userId}/role`, "PATCH", { role });

@@ -3,6 +3,9 @@ from typing import Optional, List, Literal
 from datetime import datetime
 
 UserRole = Literal["customer", "collector", "partner", "admin", "org_admin"]
+# Must match ml/inference.py CATEGORY_LABELS: offers are matched on the AI-predicted category.
+ItemCategory = Literal["phones", "computers", "tvs", "cables", "appliances"]
+RateUnit = Literal["per_item", "per_kg"]
 
 class UserBase(BaseModel):
     full_name: str
@@ -36,6 +39,11 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     user: UserResponse
 
+class RegisterResponse(UserResponse):
+    """New customer plus a session token, so sign-up needs only one human check."""
+    access_token: str
+    token_type: str = "bearer"
+
 class ItemBase(BaseModel):
     item_category: str
     item_name: str
@@ -46,7 +54,10 @@ class ItemBase(BaseModel):
     quantity: int = 1
 
 class ItemCreate(ItemBase):
-    pass
+    # "" = customer did not declare a category; the assessment then forces manual review.
+    item_category: ItemCategory | Literal[""]
+    weight: Optional[float] = Field(default=None, gt=0)
+    quantity: int = Field(default=1, ge=1, le=1000)
 
 class ItemResponse(ItemBase):
     model_config = ConfigDict(from_attributes=True)
@@ -124,6 +135,12 @@ class OrganizationResponse(BaseModel):
     is_active: bool
     created_at: datetime
 
+class OrganizationRegisterResponse(OrganizationResponse):
+    """New organisation plus a session token for its admin account."""
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+
 class OrganizationVerificationUpdate(BaseModel):
     verification_status: Literal["pending", "verified", "suspended", "inactive"]
 
@@ -155,10 +172,10 @@ class OrganizationEmployeeResponse(BaseModel):
     user: Optional[UserResponse] = None
 
 class OrganizationPricingRuleCreate(BaseModel):
-    item_category: str
+    item_category: ItemCategory
     condition: Literal["good", "mild", "damaged"]
     base_rate: float = Field(gt=0)
-    rate_unit: str = "per_item"
+    rate_unit: RateUnit = "per_item"
     margin_percentage: float = Field(default=0.00, ge=0)
     effective_from: Optional[str] = None  # YYYY-MM-DD, defaults to today
 
@@ -207,6 +224,17 @@ class MarketplaceOfferResponse(BaseModel):
     offer_status: str
     created_at: datetime
     organization_name: Optional[str] = None
+    # Context for the organization's own dashboard (filled by GET /organizations/offers)
+    item_name: Optional[str] = None
+    item_category: Optional[str] = None
+    item_status: Optional[str] = None
+    rate_unit: Optional[str] = None
+    collection_request_id: Optional[str] = None
+    collection_status: Optional[str] = None
+    pickup_address: Optional[str] = None
+    collector_id: Optional[str] = None
+    collector_name: Optional[str] = None
+    final_offer_amount: Optional[float] = None
 
 class OfferSelectionRequest(BaseModel):
     offer_id: str

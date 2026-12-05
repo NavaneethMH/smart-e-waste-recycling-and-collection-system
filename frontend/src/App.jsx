@@ -51,7 +51,7 @@ export default function App() {
   };
 
   if (checkingAuth) {
-    return <div className="loading-screen">Initializing Smart E-Waste Portal…</div>;
+    return <div className="loading-screen">Loading…</div>;
   }
 
   return (
@@ -106,11 +106,11 @@ export default function App() {
             {/* ── Platform Administrator ───────────────────────── */}
             {user.role === "admin" && (
               <>
-                {currentTab === "admin-overview"  && <AdminDashboard currentSubTab="overview" />}
-                {currentTab === "admin-users"     && <AdminDashboard currentSubTab="users" />}
-                {currentTab === "admin-items"     && <AdminDashboard currentSubTab="items" />}
-                {currentTab === "admin-logistics" && <AdminDashboard currentSubTab="logistics" />}
-                {currentTab === "admin-orgs"      && <AdminDashboard currentSubTab="orgs" />}
+                {currentTab === "admin-overview"  && <AdminDashboard currentSubTab="overview" currentUserId={user.id} />}
+                {currentTab === "admin-users"     && <AdminDashboard currentSubTab="users" currentUserId={user.id} />}
+                {currentTab === "admin-items"     && <AdminDashboard currentSubTab="items" currentUserId={user.id} />}
+                {currentTab === "admin-logistics" && <AdminDashboard currentSubTab="logistics" currentUserId={user.id} />}
+                {currentTab === "admin-orgs"      && <AdminDashboard currentSubTab="orgs" currentUserId={user.id} />}
                 {currentTab === "map"             && <CollectionMap />}
               </>
             )}
@@ -120,7 +120,7 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <p>Smart E-Waste Recycling and Collection System &copy; 2026 | BCS586 Mini-Project | KSIT Bengaluru</p>
+        <p>Smart E-Waste Recycling and Collection System &copy; 2026</p>
       </footer>
     </div>
   );

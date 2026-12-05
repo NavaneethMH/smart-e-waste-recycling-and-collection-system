@@ -27,11 +27,11 @@ export default function Dashboard({ onNavigateSubmit }) {
     <div className="dashboard-container">
       <div className="dashboard-header">
         <div>
-          <h2>My E-Waste Submissions</h2>
+          <h2>Your items</h2>
           <p className="subtitle">Track submission status, provisional valuation, and collection requests.</p>
         </div>
         <button className="primary-btn" onClick={onNavigateSubmit}>
-          + Submit New Item
+          Add an item
         </button>
       </div>
 

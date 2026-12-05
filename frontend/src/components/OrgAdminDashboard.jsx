@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   fetchOrgProfile, fetchOrgPricingRules, createPricingRule,
-  fetchOrgEmployees, addEmployee, fetchOrgOffers, assignCollector,
-  fetchCollectorTasks
+  fetchOrgEmployees, addEmployee, fetchOrgOffers, assignCollector
 } from "../services/api";
 import {
   BarChart2, Settings, FileText, Send, UserCheck,
@@ -10,21 +9,32 @@ import {
   ShieldCheck, Building2, Info, Users, Truck
 } from "lucide-react";
 
+// Must match the AI model's categories (ml/inference.py): offers are matched on the predicted category.
+const RULE_CATEGORIES = [
+  { id: "phones", label: "Phones" },
+  { id: "computers", label: "Computers (Laptops, Desktops)" },
+  { id: "tvs", label: "TVs & Displays" },
+  { id: "cables", label: "Cables & Chargers" },
+  { id: "appliances", label: "Small Appliances" },
+];
+
 /* ── Helpers ──────────────────────────────────────────────── */
 const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDate = (s) => s ? new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 function StatusBadge({ status }) {
-  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ")}</span>;
+  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>;
 }
 
 /* ── Overview Tab ─────────────────────────────────────────── */
-function OverviewTab({ profile, offers, tasks }) {
+const OPEN_PICKUP_STATUSES = ["requested", "assigned", "in_transit", "arrived"];
+
+function OverviewTab({ profile, offers }) {
   if (!profile) return <div className="loading-state"><RefreshCw size={18} /> Loading overview…</div>;
 
   const activeOffers  = offers.filter((o) => o.offer_status === "issued").length;
   const wonContracts  = offers.filter((o) => o.offer_status === "selected").length;
-  const pendingTasks  = tasks.filter((t) => t.status === "assigned" || t.status === "in_transit").length;
+  const pendingTasks  = offers.filter((o) => OPEN_PICKUP_STATUSES.includes(o.collection_status)).length;
   const totalRevenue  = offers
     .filter((o) => o.offer_status === "selected" && o.final_offer_amount)
     .reduce((s, o) => s + Number(o.final_offer_amount || 0), 0);
@@ -34,7 +44,7 @@ function OverviewTab({ profile, offers, tasks }) {
       {/* KPI grid */}
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(59,130,246,0.1)", color: "#60A5FA" }}>
+          <div className="stat-icon-wrapper">
             <FileText size={22} aria-hidden="true" />
           </div>
           <div>
@@ -43,7 +53,7 @@ function OverviewTab({ profile, offers, tasks }) {
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "var(--color-eco-dim)", color: "var(--color-eco-accent)" }}>
+          <div className="stat-icon-wrapper">
             <CheckCircle size={22} aria-hidden="true" />
           </div>
           <div>
@@ -52,7 +62,7 @@ function OverviewTab({ profile, offers, tasks }) {
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(217,119,6,0.1)", color: "#FCD34D" }}>
+          <div className="stat-icon-wrapper">
             <Truck size={22} aria-hidden="true" />
           </div>
           <div>
@@ -61,7 +71,7 @@ function OverviewTab({ profile, offers, tasks }) {
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(139,92,246,0.1)", color: "#A78BFA" }}>
+          <div className="stat-icon-wrapper">
             <BarChart2 size={22} aria-hidden="true" />
           </div>
           <div>
@@ -74,7 +84,7 @@ function OverviewTab({ profile, offers, tasks }) {
       {/* Profile card */}
       <div className="card" style={{ marginTop: "1.5rem" }}>
         <div className="card-header">
-          <div className="card-title"><Building2 size={18} aria-hidden="true" /> Organisation Profile</div>
+          <div className="card-title"><Building2 size={18} aria-hidden="true" /> Organisation details</div>
           <StatusBadge status={profile.verification_status} />
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem", fontSize: "0.88rem" }}>
@@ -82,7 +92,7 @@ function OverviewTab({ profile, offers, tasks }) {
             ["Registered Name", profile.name],
             ["Registration No.", profile.registration_number || "—"],
             ["Contact Email", profile.contact_email || "—"],
-            ["Contact Phone", profile.contact_phone || "—"],
+            ["Contact Phone", profile.phone || "—"],
             ["Address", profile.address || "—"],
             ["Member Since", fmtDate(profile.created_at)],
           ].map(([label, val]) => (
@@ -103,10 +113,10 @@ function PricingRulesTab({ profile, rules, onRuleCreated }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
-    item_category: "Laptop",
+    item_category: "phones",
     condition: "good",
     base_rate: "",
-    rate_unit: "per_unit",
+    rate_unit: "per_item",
     margin_percentage: "0",
   });
 
@@ -127,7 +137,7 @@ function PricingRulesTab({ profile, rules, onRuleCreated }) {
         margin_percentage: parseFloat(form.margin_percentage),
       });
       setShowAdd(false);
-      setForm({ item_category: "Laptop", condition: "good", base_rate: "", rate_unit: "per_unit", margin_percentage: "0" });
+      setForm({ item_category: "phones", condition: "good", base_rate: "", rate_unit: "per_item", margin_percentage: "0" });
       onRuleCreated();
     } catch (err) {
       setError(err.message);
@@ -152,18 +162,18 @@ function PricingRulesTab({ profile, rules, onRuleCreated }) {
       <div className="alert alert-info" style={{ marginBottom: "1.25rem" }}>
         <Info size={15} aria-hidden="true" />
         <div>
-          <strong>Pricing Policy:</strong> A positive <code>margin_percentage</code> increases your purchase offer above base rate.
-          A negative value decreases it. This is your internal offer computation — customers see only the resulting provisional amount.
+          <strong>How offers are priced.</strong> You make an offer automatically when an item&apos;s detected category and condition match one of your active rules.
+          The margin is added on top of the base rate, so 0% offers exactly the base rate. Customers only see the final amount.
         </div>
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
         <div className="section-title" style={{ marginBottom: 0 }}>
-          <Settings size={18} aria-hidden="true" /> Pricing Rules ({rules.length})
+          Pricing rules ({rules.length})
         </div>
         {!isBlocked && (
           <button className="primary-btn" onClick={() => setShowAdd(true)}>
-            <Plus size={15} aria-hidden="true" /> Add Rule
+            Add a rule
           </button>
         )}
       </div>
@@ -175,26 +185,33 @@ function PricingRulesTab({ profile, rules, onRuleCreated }) {
           <p>Create rules per item category and condition to participate in automatic offer generation.</p>
         </div>
       ) : (
-        <div className="pricing-rule-grid">
-          {rules.map((rule) => (
-            <div key={rule.id} className={`pricing-rule-card ${!rule.is_active ? "archived" : ""}`}>
-              <div style={{ fontSize: "0.9rem", fontWeight: 700, marginBottom: "0.5rem" }}>
-                {rule.item_category} — <span style={{ color: "var(--color-text-secondary)", fontWeight: 500 }}>{rule.condition}</span>
-              </div>
-              <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.3rem", fontWeight: 700, color: "var(--color-eco-accent)" }}>
-                {fmt(rule.base_rate)}
-                <span style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)", fontWeight: 400 }}> / {rule.rate_unit}</span>
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)", marginTop: "0.4rem" }}>
-                Margin: <strong style={{ color: parseFloat(rule.margin_percentage) >= 0 ? "var(--color-eco-accent)" : "var(--color-danger)" }}>
-                  {parseFloat(rule.margin_percentage) >= 0 ? "+" : ""}{rule.margin_percentage}%
-                </strong>
-              </div>
-              <div style={{ fontSize: "0.72rem", color: "var(--color-text-tertiary)", marginTop: "0.25rem" }}>
-                v{rule.version_number || 1} · {fmtDate(rule.created_at)}
-              </div>
-            </div>
-          ))}
+        <div className="items-table-card table-wrap">
+          <table className="items-table rules-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Condition</th>
+                <th className="num">Base rate</th>
+                <th className="num">Margin</th>
+                <th>Version</th>
+                <th>In effect from</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((rule) => (
+                <tr key={rule.id} className={!rule.is_active ? "row-archived" : ""}>
+                  <td className="cap">{rule.item_category}</td>
+                  <td className="cap">{rule.condition}</td>
+                  <td className="num">{fmt(rule.base_rate)} <span className="unit">/ {rule.rate_unit}</span></td>
+                  <td className={`num ${parseFloat(rule.margin_percentage) < 0 ? "neg" : ""}`}>
+                    {parseFloat(rule.margin_percentage) >= 0 ? "+" : ""}{rule.margin_percentage}%
+                  </td>
+                  <td>v{rule.version || 1}{!rule.is_active ? " (superseded)" : ""}</td>
+                  <td className="cell-date">{fmtDate(rule.effective_from || rule.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -203,17 +220,17 @@ function PricingRulesTab({ profile, rules, onRuleCreated }) {
         <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="add-rule-title">
           <div className="modal-card" style={{ maxWidth: "500px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
-              <h3 id="add-rule-title" style={{ fontSize: "1.05rem" }}>Add Pricing Rule</h3>
+              <h3 id="add-rule-title" style={{ fontSize: "1.05rem" }}>Add a pricing rule</h3>
               <button className="icon-btn" onClick={() => setShowAdd(false)} aria-label="Close"><XCircle size={18} /></button>
             </div>
             {error && <div className="error-badge" role="alert">{error}</div>}
             <form onSubmit={handleSubmit} className="auth-form">
               <div className="form-row">
                 <div className="form-group">
-                  <label htmlFor="rule-category">Item Category</label>
+                  <label htmlFor="rule-category">Category</label>
                   <select id="rule-category" name="item_category" className="form-select" value={form.item_category} onChange={handleChange}>
-                    {["Laptop","Desktop","Mobile","Tablet","Television","Refrigerator","Washing Machine","Air Conditioner","Printer","Other"].map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                    {RULE_CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>{c.label}</option>
                     ))}
                   </select>
                 </div>
@@ -228,24 +245,24 @@ function PricingRulesTab({ profile, rules, onRuleCreated }) {
               </div>
               <div className="form-row">
                 <div className="form-group">
-                  <label htmlFor="rule-base">Base Rate (₹)</label>
-                  <input id="rule-base" type="number" name="base_rate" min="0" step="0.01" required
+                  <label htmlFor="rule-base">Base rate (₹)</label>
+                  <input id="rule-base" type="number" name="base_rate" min="0.01" step="0.01" required
                     className="form-input" value={form.base_rate} onChange={handleChange} />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="rule-unit">Rate Unit</label>
+                  <label htmlFor="rule-unit">Rate unit</label>
                   <select id="rule-unit" name="rate_unit" className="form-select" value={form.rate_unit} onChange={handleChange}>
-                    <option value="per_unit">Per Unit</option>
+                    <option value="per_item">Per Item</option>
                     <option value="per_kg">Per Kg</option>
                   </select>
                 </div>
               </div>
               <div className="form-group">
                 <label htmlFor="rule-margin">Margin Percentage (%)</label>
-                <input id="rule-margin" type="number" name="margin_percentage" step="0.1"
+                <input id="rule-margin" type="number" name="margin_percentage" step="0.1" min="0"
                   className="form-input" value={form.margin_percentage} onChange={handleChange} />
                 <span style={{ fontSize: "0.72rem", color: "var(--color-text-tertiary)" }}>
-                  Positive = offer above base rate · Negative = offer below base rate
+                  Added on top of the base rate
                 </span>
               </div>
               <div className="btn-row" style={{ marginTop: "0.5rem" }}>
@@ -282,7 +299,7 @@ function IssuedOffersTab({ offers }) {
             <th scope="col">Item</th>
             <th scope="col">Category</th>
             <th scope="col">Provisional Amount</th>
-            <th scope="col">Rate Unit</th>
+            <th scope="col">Rate unit</th>
             <th scope="col">Status</th>
             <th scope="col">Issued</th>
           </tr>
@@ -295,7 +312,7 @@ function IssuedOffersTab({ offers }) {
               <td><span className="amount">{fmt(o.provisional_amount)}</span></td>
               <td style={{ color: "var(--color-text-secondary)", fontSize: "0.82rem" }}>{o.rate_unit || "—"}</td>
               <td><StatusBadge status={o.offer_status} /></td>
-              <td>{fmtDate(o.created_at)}</td>
+              <td className="cell-date">{fmtDate(o.created_at)}</td>
             </tr>
           ))}
         </tbody>
@@ -311,7 +328,7 @@ function DispatchTab({ offers, employees, onAssigned }) {
   const [error, setError] = useState("");
 
   const wonOffers = offers.filter((o) => o.offer_status === "selected");
-  const collectors = employees.filter((e) => e.role === "collector" || e.collector_user_id);
+  const collectors = employees.filter((e) => e.is_active && e.user?.role === "collector");
 
   const handleAssign = async (collectionRequestId, offerId) => {
     const collectorUserId = selectedCollector[offerId];
@@ -330,7 +347,7 @@ function DispatchTab({ offers, employees, onAssigned }) {
 
   return (
     <div>
-      <div className="section-title"><Send size={18} aria-hidden="true" /> Pickup Dispatch ({wonOffers.length} won contracts)</div>
+      <div className="section-title"><Send size={18} aria-hidden="true" /> Pickups to arrange ({wonOffers.length} accepted offers)</div>
       {error && <div className="error-badge" role="alert">{error}</div>}
       {wonOffers.length === 0 ? (
         <div className="empty-state">
@@ -345,17 +362,34 @@ function DispatchTab({ offers, employees, onAssigned }) {
               <tr>
                 <th scope="col">Item</th>
                 <th scope="col">Amount</th>
-                <th scope="col">Status</th>
+                <th scope="col">Pickup</th>
                 <th scope="col">Assign Collector</th>
               </tr>
             </thead>
             <tbody>
               {wonOffers.map((o) => (
                 <tr key={o.id}>
-                  <td><strong>{o.item_name || "—"}</strong></td>
-                  <td><span className="amount">{fmt(o.provisional_amount)}</span></td>
-                  <td><StatusBadge status={o.offer_status} /></td>
                   <td>
+                    <strong>{o.item_name || "—"}</strong>
+                    {o.pickup_address && (
+                      <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>{o.pickup_address}</div>
+                    )}
+                  </td>
+                  <td><span className="amount">{fmt(o.final_offer_amount ?? o.provisional_amount)}</span></td>
+                  <td>
+                    {o.collection_status
+                      ? <StatusBadge status={o.collection_status} />
+                      : <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Awaiting customer pickup request</span>}
+                    {o.collector_name && (
+                      <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>Collector: {o.collector_name}</div>
+                    )}
+                  </td>
+                  <td>
+                    {!o.collection_request_id || !["requested", "assigned"].includes(o.collection_status) ? (
+                      <span style={{ fontSize: "0.78rem", color: "var(--color-text-tertiary)" }}>—</span>
+                    ) : collectors.length === 0 ? (
+                      <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Add a collector first</span>
+                    ) : (
                     <div className="btn-row">
                       <select
                         className="role-select"
@@ -365,8 +399,8 @@ function DispatchTab({ offers, employees, onAssigned }) {
                       >
                         <option value="">Select collector…</option>
                         {collectors.map((c) => (
-                          <option key={c.collector_user_id || c.id} value={c.collector_user_id || c.id}>
-                            {c.full_name || c.collector_name || c.email}
+                          <option key={c.user_id} value={c.user_id}>
+                            {c.user.full_name}{c.employee_code ? ` (${c.employee_code})` : ""}
                           </option>
                         ))}
                       </select>
@@ -376,9 +410,10 @@ function DispatchTab({ offers, employees, onAssigned }) {
                         disabled={!selectedCollector[o.id] || assigning === o.id}
                         onClick={() => handleAssign(o.collection_request_id, o.id)}
                       >
-                        {assigning === o.id ? "Assigning…" : "Assign"}
+                        {assigning === o.id ? "Assigning…" : o.collector_id ? "Reassign" : "Assign"}
                       </button>
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -393,7 +428,8 @@ function DispatchTab({ offers, employees, onAssigned }) {
 /* ── Employees Tab ────────────────────────────────────────── */
 function EmployeesTab({ employees, onEmployeeAdded }) {
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ email: "", full_name: "" });
+  const emptyForm = { email: "", full_name: "", phone: "", password: "", employee_code: "" };
+  const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -402,9 +438,15 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
     setSubmitting(true);
     setError("");
     try {
-      await addEmployee({ email: form.email, full_name: form.full_name });
+      await addEmployee({
+        email: form.email,
+        full_name: form.full_name,
+        phone: form.phone || null,
+        password: form.password,
+        employee_code: form.employee_code || null,
+      });
       setShowAdd(false);
-      setForm({ email: "", full_name: "" });
+      setForm(emptyForm);
       onEmployeeAdded();
     } catch (err) {
       setError(err.message);
@@ -428,7 +470,7 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
         <div className="empty-state">
           <UserCheck size={40} className="empty-icon" aria-hidden="true" />
           <h3>No collectors registered</h3>
-          <p>Add collectors by their registered email to enable dispatch assignment.</p>
+          <p>Create collector accounts for your field staff to enable dispatch assignment.</p>
         </div>
       ) : (
         <div className="table-wrap items-table-card">
@@ -437,15 +479,17 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Email</th>
+                <th scope="col">Role</th>
                 <th scope="col">Added</th>
               </tr>
             </thead>
             <tbody>
               {employees.map((e, idx) => (
-                <tr key={e.collector_user_id || e.id || idx}>
-                  <td><strong>{e.full_name || e.collector_name || "—"}</strong></td>
-                  <td style={{ color: "var(--color-text-secondary)" }}>{e.email || "—"}</td>
-                  <td>{fmtDate(e.created_at)}</td>
+                <tr key={e.id || idx}>
+                  <td><strong>{e.user?.full_name || "—"}</strong>{e.employee_code ? ` · ${e.employee_code}` : ""}</td>
+                  <td style={{ color: "var(--color-text-secondary)" }}>{e.user?.email || "—"}</td>
+                  <td>{e.designation || e.user?.role || "—"}</td>
+                  <td className="cell-date">{fmtDate(e.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -457,20 +501,36 @@ function EmployeesTab({ employees, onEmployeeAdded }) {
         <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="add-emp-title">
           <div className="modal-card" style={{ maxWidth: "440px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
-              <h3 id="add-emp-title" style={{ fontSize: "1.05rem" }}>Add Collector</h3>
+              <h3 id="add-emp-title" style={{ fontSize: "1.05rem" }}>Add a collector</h3>
               <button className="icon-btn" onClick={() => setShowAdd(false)} aria-label="Close"><XCircle size={18} /></button>
             </div>
             {error && <div className="error-badge" role="alert">{error}</div>}
             <form onSubmit={handleSubmit} className="auth-form">
               <div className="form-group">
-                <label htmlFor="emp-name">Full Name</label>
+                <label htmlFor="emp-name">Full name</label>
                 <input id="emp-name" type="text" required className="form-input" value={form.full_name}
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
               </div>
               <div className="form-group">
-                <label htmlFor="emp-email">Registered Email</label>
+                <label htmlFor="emp-email">Email (login ID)</label>
                 <input id="emp-email" type="email" required className="form-input" value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label htmlFor="emp-phone">Phone</label>
+                <input id="emp-phone" type="tel" className="form-input" value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label htmlFor="emp-code">Employee code (optional)</label>
+                <input id="emp-code" type="text" className="form-input" value={form.employee_code}
+                  onChange={(e) => setForm({ ...form, employee_code: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label htmlFor="emp-password">Temporary password, at least 8 characters</label>
+                <input id="emp-password" type="password" required minLength={8} autoComplete="new-password"
+                  className="form-input" value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })} />
               </div>
               <div className="btn-row">
                 <button type="submit" className="primary-btn full-width" disabled={submitting}>
@@ -493,7 +553,6 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
   const [rules, setRules] = useState([]);
   const [offers, setOffers] = useState([]);
   const [employees, setEmployees] = useState([]);
-  const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -501,18 +560,16 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
     setLoading(true);
     setError("");
     try {
-      const [prof, rulesData, offersData, empsData, tasksData] = await Promise.all([
+      const [prof, rulesData, offersData, empsData] = await Promise.all([
         fetchOrgProfile(),
         fetchOrgPricingRules(),
         fetchOrgOffers(),
         fetchOrgEmployees(),
-        fetchCollectorTasks().catch(() => []),
       ]);
       setProfile(prof);
       setRules(Array.isArray(rulesData) ? rulesData : []);
       setOffers(Array.isArray(offersData) ? offersData : []);
       setEmployees(Array.isArray(empsData) ? empsData : []);
-      setTasks(Array.isArray(tasksData) ? tasksData : []);
     } catch (err) {
       setError(err.message || "Failed to load organisation data");
     } finally {
@@ -541,7 +598,7 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
       <div className="dashboard-header">
         <div>
           <h2 className="dashboard-title">
-            {profile?.name || "Organisation"} Portal
+            {profile?.name || "Your organisation"}
           </h2>
           <p className="dashboard-subtitle">
             Manage pricing, track issued offers, and dispatch collections.
@@ -595,7 +652,7 @@ export default function OrgAdminDashboard({ initialTab = "overview" }) {
 
       {/* Tab panels */}
       <div id={`panel-${activeTab}`} role="tabpanel" aria-label={tabs.find((t) => t.id === activeTab)?.label}>
-        {activeTab === "overview" && <OverviewTab profile={profile} offers={offers} tasks={tasks} />}
+        {activeTab === "overview" && <OverviewTab profile={profile} offers={offers} />}
         {activeTab === "pricing"  && <PricingRulesTab profile={profile} rules={rules} onRuleCreated={loadAll} />}
         {activeTab === "offers"   && <IssuedOffersTab offers={offers} />}
         {activeTab === "dispatch" && <DispatchTab offers={offers} employees={employees} onAssigned={loadAll} />}

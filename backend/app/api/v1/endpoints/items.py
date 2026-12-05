@@ -1,4 +1,5 @@
-import os
+import re
+import logging
 import shutil
 from pathlib import Path
 from typing import List, Optional
@@ -23,11 +24,48 @@ from backend.app.services.shadow_inference_service import shadow_inference_servi
 
 router = APIRouter(prefix="/items", tags=["E-Waste Workflow"])
 
-# Initialize ML inference pipeline
-inference_pipeline = EWasteInferencePipeline(
-    weights_path=settings.MODEL_WEIGHTS_PATH,
-    confidence_threshold=settings.CONFIDENCE_THRESHOLD
-)
+logger = logging.getLogger(__name__)
+
+# Initialize ML inference pipeline. If the weights are missing or incompatible the
+# rest of the API keeps working, but AI assessment is refused (HTTP 503) instead of
+# running an untrained model.
+inference_pipeline: Optional[EWasteInferencePipeline] = None
+inference_pipeline_error: Optional[str] = None
+try:
+    inference_pipeline = EWasteInferencePipeline(
+        weights_path=settings.MODEL_WEIGHTS_PATH,
+        confidence_threshold=settings.CONFIDENCE_THRESHOLD
+    )
+except Exception as exc:  # FileNotFoundError, state_dict mismatch, corrupt file
+    inference_pipeline_error = str(exc)
+    logger.error("AI assessment disabled: %s", exc)
+
+# Item lifecycle states in which each step is allowed
+MAX_UPLOAD_FILES = 6
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+ASSESSABLE_STATUSES = {"submitted", "assessed", "rejected"}
+SCHEDULABLE_STATUSES = {"assessed", "offer_selected"}
+
+
+def _active_collection_request(db: Session, item_id: str) -> Optional[CollectionRequest]:
+    return db.query(CollectionRequest).filter(
+        CollectionRequest.item_id == item_id,
+        CollectionRequest.status != "cancelled"
+    ).order_by(CollectionRequest.requested_at.desc()).first()
+
+
+def _is_assigned_collector(db: Session, item_id: str, user_id: str) -> bool:
+    return db.query(CollectionRequest).filter(
+        CollectionRequest.item_id == item_id,
+        CollectionRequest.collector_id == user_id,
+        CollectionRequest.status != "cancelled"
+    ).first() is not None
+
+
+def _latest_valuation(db: Session, item_id: str) -> Optional[Valuation]:
+    return db.query(Valuation).filter(
+        Valuation.item_id == item_id
+    ).order_by(Valuation.created_at.desc()).first()
 
 @router.post("/", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
 def submit_item(
@@ -56,8 +94,16 @@ def list_items(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if current_user.role in ["admin", "collector"]:
+    if current_user.role == "admin":
         items = db.query(Item).all()
+    elif current_user.role == "collector":
+        # Collectors only see items they are assigned to collect
+        items = db.query(Item).join(
+            CollectionRequest, CollectionRequest.item_id == Item.id
+        ).filter(
+            CollectionRequest.collector_id == current_user.id,
+            CollectionRequest.status != "cancelled"
+        ).distinct().all()
     else:
         items = db.query(Item).filter(Item.customer_id == current_user.id).all()
     return items
@@ -71,16 +117,19 @@ def get_item_workflow_detail(
     item = db.query(Item).filter(Item.id == item_id).first()
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-    if current_user.role not in ["admin", "collector", "partner"] and item.customer_id != current_user.id:
+    is_owner = item.customer_id == current_user.id
+    is_assigned = current_user.role == "collector" and _is_assigned_collector(db, item.id, current_user.id)
+    if current_user.role != "admin" and not is_owner and not is_assigned:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     # Fetch related workflow records
     images = db.query(ItemImage).filter(ItemImage.item_id == item.id).all()
     assessment = db.query(AIAssessment).filter(AIAssessment.item_id == item.id).order_by(AIAssessment.assessed_at.desc()).first()
-    valuation = db.query(Valuation).filter(Valuation.item_id == item.id).order_by(Valuation.created_at.desc()).first()
-    collection = db.query(CollectionRequest).filter(CollectionRequest.item_id == item.id).first()
+    valuation = _latest_valuation(db, item.id)
+    collection = db.query(CollectionRequest).filter(CollectionRequest.item_id == item.id).order_by(CollectionRequest.requested_at.desc()).first()
     inspection = db.query(Inspection).filter(Inspection.item_id == item.id).first()
     purchase = db.query(Purchase).filter(Purchase.item_id == item.id).first()
+    handover = db.query(HandoverRecord).filter(HandoverRecord.item_id == item.id).order_by(HandoverRecord.handed_over_at.desc()).first()
 
     return {
         "item": item,
@@ -89,7 +138,12 @@ def get_item_workflow_detail(
         "valuation": valuation,
         "collection_request": collection,
         "inspection": inspection,
-        "purchase": purchase
+        "purchase": purchase,
+        "handover": {
+            "transfer_status": handover.transfer_status,
+            "handed_over_at": handover.handed_over_at,
+            "received_at": handover.received_at,
+        } if handover else None
     }
 
 @router.post("/{item_id}/upload-and-assess")
@@ -105,6 +159,36 @@ def upload_and_assess_images(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
     if item.customer_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    if item.status not in ASSESSABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Item can no longer be re-assessed (current status: '{item.status}')"
+        )
+    if inference_pipeline is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI assessment is unavailable: model weights are not loaded"
+        )
+
+    if not files or len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Upload between 1 and {MAX_UPLOAD_FILES} images"
+        )
+    for file in files:
+        if not (file.content_type or "").startswith("image/"):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail=f"'{file.filename}' is not an image"
+            )
+        file.file.seek(0, 2)
+        size = file.file.tell()
+        file.file.seek(0)
+        if size > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"'{file.filename}' is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"
+            )
 
     upload_dir = Path(settings.UPLOAD_DIR) / item_id
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -112,7 +196,9 @@ def upload_and_assess_images(
     angles = ["front", "rear", "side", "closeup"]
     saved_paths = []
     for idx, file in enumerate(files):
-        save_path = upload_dir / f"view_{idx}_{file.filename}"
+        # Never trust the client's filename as a path (e.g. "../../x")
+        safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", Path(file.filename or "image").name)[:80] or "image"
+        save_path = upload_dir / f"view_{idx}_{safe_name}"
         with open(save_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
@@ -249,6 +335,26 @@ def schedule_collection(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
     if item.customer_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    if item.status not in SCHEDULABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Collection can only be scheduled after a successful assessment (current status: '{item.status}')"
+        )
+    if item.status == "assessed":
+        has_open_offers = db.query(MarketplaceOffer).filter(
+            MarketplaceOffer.item_id == item.id,
+            MarketplaceOffer.offer_status == "issued"
+        ).first() is not None
+        if has_open_offers:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Select one of the marketplace offers before scheduling collection"
+            )
+    if _active_collection_request(db, item.id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A collection request already exists for this item"
+        )
 
     req = CollectionRequest(
         item_id=item.id,
@@ -271,34 +377,49 @@ def record_inspection_and_final_offer(
     inspected_condition: str = Form(...),
     final_amount: float = Form(...),
     findings: str = Form(...),
+    weight_kg: Optional[float] = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    if inspected_condition not in ("good", "mild", "damaged"):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="inspected_condition must be one of: good, mild, damaged")
+    if weight_kg is not None and weight_kg <= 0:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="weight_kg must be greater than 0")
     if current_user.role not in ["admin", "collector"]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only authorized collectors/admins can inspect")
 
     item = db.query(Item).filter(Item.id == item_id).first()
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if current_user.role == "collector" and not _is_assigned_collector(db, item.id, current_user.id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not assigned to collect this item")
+    if item.status != "collection_scheduled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Item is not awaiting inspection (current status: '{item.status}')"
+        )
+    valuation = _latest_valuation(db, item.id)
+    if not valuation:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valuation found for item")
+    if final_amount < 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Final amount cannot be negative")
 
     inspection = Inspection(
         item_id=item.id,
         inspector_id=current_user.id,
         inspection_findings=findings,
-        inspected_condition=inspected_condition
+        inspected_condition=inspected_condition,
+        inspected_weight=weight_kg
     )
     db.add(inspection)
 
-    # Update valuation with final offer amount
-    valuation = db.query(Valuation).filter(Valuation.item_id == item.id).first()
-    if valuation:
-        valuation.final_offer_amount = final_amount
-        valuation.valuation_status = "finalized"
-        db.commit()
-        db.refresh(valuation)
-
+    # Update the latest valuation with the final offer amount (single transaction)
+    valuation.final_offer_amount = final_amount
+    valuation.valuation_status = "finalized"
     item.status = "inspected"
     db.commit()
+    db.refresh(valuation)
     db.refresh(inspection)
     return {
         "success": True,
@@ -329,19 +450,25 @@ def customer_decision(
     if item.customer_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
-    valuation = db.query(Valuation).filter(Valuation.item_id == item.id).first()
-    if not valuation:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valuation found for item")
+    if item.status in ("completed", "cancelled"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"A decision has already been recorded for this item ('{item.status}')"
+        )
 
     # Guard against premature final purchase: A conditional/provisional offer
     # cannot be finalized as a purchase before physical inspection is completed.
-    if item.status != "inspected" and valuation.final_offer_amount is None:
+    if item.status != "inspected":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot complete final purchase before physical inspection. Schedule collection for doorstep inspection."
         )
 
-    final_price = valuation.final_offer_amount or valuation.provisional_amount
+    valuation = _latest_valuation(db, item.id)
+    if not valuation or valuation.final_offer_amount is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No finalized valuation found for item")
+
+    final_price = valuation.final_offer_amount
 
     purchase = Purchase(
         item_id=item.id,
@@ -350,6 +477,12 @@ def customer_decision(
         purchase_status="completed" if approved else "cancelled"
     )
     item.status = "completed" if approved else "cancelled"
+    # Close the pickup that led to this decision
+    for req in db.query(CollectionRequest).filter(
+        CollectionRequest.item_id == item.id,
+        CollectionRequest.status.notin_(["completed", "cancelled"])
+    ).all():
+        req.status = "completed" if approved else "cancelled"
     db.add(purchase)
     db.commit()
     db.refresh(purchase)
@@ -444,6 +577,12 @@ def select_marketplace_offer(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot select offer in status '{offer.offer_status}'"
+        )
+    org = offer.organization
+    if not org or not org.is_active or org.verification_status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This organisation is no longer accepting pickups. Please choose another offer."
         )
 
     # Begin transactional update

@@ -111,6 +111,12 @@ def test_end_to_end_workflow():
     )
     db.add(collector)
     db.commit()
+    # Assign the collector to the pickup (only assigned collectors may inspect)
+    from backend.app.models.models import CollectionRequest
+    pickup = db.query(CollectionRequest).filter(CollectionRequest.item_id == item_id).first()
+    pickup.collector_id = collector.id
+    pickup.status = "assigned"
+    db.commit()
     db.close()
 
     collector_login = client.post("/api/v1/auth/login", json={

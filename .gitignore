@@ -38,6 +38,7 @@ ENV/
 # Database
 *.sqlite3
 *.db
+*.db.backup*
 
 # Node / Frontend
 node_modules/
@@ -61,8 +62,14 @@ Thumbs.db
 ml/weights/*.pth
 ml/weights/*.pt
 ml/weights/*.onnx
+ml/weights/**/*.pth
+ml/weights/**/*.pt
+ml/weights/**/*.onnx
 data/raw/
 data/processed/
 uploads/
 ml/data_v2/
 
+
+# Local demo accounts (test values only)
+scripts/local_demo_accounts.json

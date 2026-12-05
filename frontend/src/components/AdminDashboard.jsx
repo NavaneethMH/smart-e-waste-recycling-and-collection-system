@@ -2,7 +2,8 @@ import React, { useEffect, useState, useCallback } from "react";
 import {
   fetchAdminStats, fetchAdminUsers, fetchAdminItems,
   fetchAdminCollectors, fetchAdminCollectionRequests, fetchAdminHandovers,
-  fetchAllOrganizations, updateOrgVerification, updateUserRole
+  fetchAllOrganizations, updateOrgVerification, updateUserRole,
+  fetchAdminPartners, createAdminPartner, setAdminPartnerActive, markHandoverReceived
 } from "../services/api";
 import {
   Users, Package, TrendingUp, CheckCircle,
@@ -15,7 +16,7 @@ const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigi
 const fmtDate = (s) => s ? new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 function StatusBadge({ status }) {
-  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ")}</span>;
+  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>;
 }
 
 /* ── Overview Sub-Tab ─────────────────────────────────────── */
@@ -25,7 +26,7 @@ function OverviewSubTab({ stats }) {
     <>
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(16,185,129,0.1)", color: "#10B981" }}>
+          <div className="stat-icon-wrapper">
             <Users size={22} aria-hidden="true" />
           </div>
           <div>
@@ -40,7 +41,7 @@ function OverviewSubTab({ stats }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(59,130,246,0.1)", color: "#3B82F6" }}>
+          <div className="stat-icon-wrapper">
             <Package size={22} aria-hidden="true" />
           </div>
           <div>
@@ -55,7 +56,7 @@ function OverviewSubTab({ stats }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(168,85,247,0.1)", color: "#A855F7" }}>
+          <div className="stat-icon-wrapper">
             <TrendingUp size={22} aria-hidden="true" />
           </div>
           <div>
@@ -67,7 +68,7 @@ function OverviewSubTab({ stats }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon-wrapper" style={{ background: "rgba(245,158,11,0.1)", color: "#F59E0B" }}>
+          <div className="stat-icon-wrapper">
             <Truck size={22} aria-hidden="true" />
           </div>
           <div>
@@ -81,7 +82,7 @@ function OverviewSubTab({ stats }) {
       {stats.items && (
         <div className="card" style={{ marginTop: "1.5rem" }}>
           <div className="card-header">
-            <div className="card-title"><Package size={16} aria-hidden="true" /> Item Lifecycle Breakdown</div>
+            <div className="card-title"><Package size={16} aria-hidden="true" /> Items by status</div>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem" }}>
             {[
@@ -101,7 +102,7 @@ function OverviewSubTab({ stats }) {
 
       {stats.financials?.total_final_value > 0 && (
         <div className="card" style={{ marginTop: "1rem" }}>
-          <div className="stat-label">Total Final Transaction Value</div>
+          <div className="stat-label">Paid out to customers</div>
           <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.5rem", fontWeight: 700, color: "var(--color-eco-accent)", marginTop: "4px" }}>
             {fmt(stats.financials.total_final_value)}
           </div>
@@ -112,7 +113,7 @@ function OverviewSubTab({ stats }) {
 }
 
 /* ── Users Sub-Tab ────────────────────────────────────────── */
-function UsersSubTab({ users, roleUpdating, onRoleChange }) {
+function UsersSubTab({ users, roleUpdating, onRoleChange, currentUserId }) {
   if (!users.length) {
     return <div className="empty-state"><Users size={40} className="empty-icon" /><h3>No users registered</h3></div>;
   }
@@ -134,16 +135,21 @@ function UsersSubTab({ users, roleUpdating, onRoleChange }) {
             <tr key={u.id}>
               <td><strong>{u.full_name}</strong></td>
               <td style={{ color: "var(--color-text-secondary)", fontSize: "0.85rem" }}>{u.email}</td>
-              <td>{fmtDate(u.created_at)}</td>
+              <td className="cell-date">{fmtDate(u.created_at)}</td>
               <td>
                 <span className={`status-badge ${u.is_active ? "status-completed" : "status-rejected"}`}>
                   {u.is_active ? "Active" : "Inactive"}
                 </span>
               </td>
               <td>
-                <span className={`role-pill role-${u.role}`}>{u.role.replace("_", " ").toUpperCase()}</span>
+                <span className={`role-pill role-${u.role}`}>{u.role.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}</span>
               </td>
               <td>
+                {u.id === currentUserId || u.role === "org_admin" ? (
+                  <span style={{ fontSize: "0.78rem", color: "var(--color-text-tertiary)" }}>
+                    {u.id === currentUserId ? "Your account" : "Managed by organisation"}
+                  </span>
+                ) : (
                 <select
                   className="role-select"
                   value={u.role}
@@ -153,9 +159,9 @@ function UsersSubTab({ users, roleUpdating, onRoleChange }) {
                 >
                   <option value="customer">Customer</option>
                   <option value="collector">Collector</option>
-                  <option value="org_admin">Org Admin</option>
                   <option value="admin">Administrator</option>
                 </select>
+                )}
               </td>
             </tr>
           ))}
@@ -187,7 +193,7 @@ function ItemsSubTab({ items }) {
               <td><strong>{item.item_name}</strong></td>
               <td><span className="category-pill">{item.item_category}</span></td>
               <td><StatusBadge status={item.status} /></td>
-              <td>{fmtDate(item.submitted_at)}</td>
+              <td className="cell-date">{fmtDate(item.submitted_at)}</td>
             </tr>
           ))}
         </tbody>
@@ -197,7 +203,7 @@ function ItemsSubTab({ items }) {
 }
 
 /* ── Logistics Sub-Tab ────────────────────────────────────── */
-function LogisticsSubTab({ requests, handovers }) {
+function LogisticsSubTab({ requests, handovers, onMarkReceived }) {
   return (
     <>
       <div className="admin-section">
@@ -212,7 +218,7 @@ function LogisticsSubTab({ requests, handovers }) {
               <thead>
                 <tr>
                   <th>Item</th>
-                  <th>Pickup Address</th>
+                  <th>Pickup address</th>
                   <th>Status</th>
                   <th>Collector</th>
                 </tr>
@@ -248,6 +254,7 @@ function LogisticsSubTab({ requests, handovers }) {
                   <th>Collector</th>
                   <th>Status</th>
                   <th>Handed Over</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -257,7 +264,17 @@ function LogisticsSubTab({ requests, handovers }) {
                     <td>{h.partner_name}</td>
                     <td>{h.collector_name}</td>
                     <td><StatusBadge status={h.transfer_status} /></td>
-                    <td>{fmtDate(h.handed_over_at)}</td>
+                    <td className="cell-date">{fmtDate(h.handed_over_at)}</td>
+                    <td>
+                      {h.transfer_status === "in_transfer" ? (
+                        <button className="secondary-btn" style={{ padding: "3px 10px", fontSize: "0.78rem" }}
+                          onClick={() => onMarkReceived(h.id)}>
+                          Mark received
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: "0.78rem" }}>Received {fmtDate(h.received_at)}</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -266,6 +283,91 @@ function LogisticsSubTab({ requests, handovers }) {
         )}
       </div>
     </>
+  );
+}
+
+/* ── Recycling Partners ───────────────────────────────────── */
+const EMPTY_PARTNER = { partner_name: "", partner_type: "recycler", address: "", contact_person: "", phone: "", email: "" };
+
+function PartnersSection({ partners, onCreate, onToggle }) {
+  const [form, setForm] = useState(EMPTY_PARTNER);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const payload = Object.fromEntries(
+        Object.entries(form).map(([k, v]) => [k, typeof v === "string" && v.trim() === "" ? null : v])
+      );
+      await onCreate(payload);
+      setForm(EMPTY_PARTNER);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const field = (key, label, props = {}) => (
+    <div className="form-group">
+      <label htmlFor={`partner-${key}`}>{label}</label>
+      <input id={`partner-${key}`} className="form-input" value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })} {...props} />
+    </div>
+  );
+
+  return (
+    <div className="admin-section">
+      <div className="section-title"><Building2 size={18} aria-hidden="true" /> Authorised Recycling Partners</div>
+      <p className="section-note">Collectors can only hand items over to active partners listed here.</p>
+      {error && <div className="error-badge" role="alert">{error}</div>}
+      <form onSubmit={handleSubmit} className="form-grid" aria-label="Add recycling partner" style={{ marginBottom: "1rem" }}>
+        {field("partner_name", "Facility name", { required: true, minLength: 2 })}
+        <div className="form-group">
+          <label htmlFor="partner-type">Type</label>
+          <select id="partner-type" className="form-select" value={form.partner_type}
+            onChange={(e) => setForm({ ...form, partner_type: e.target.value })}>
+            <option value="recycler">Recycler</option>
+            <option value="refurbisher">Refurbisher</option>
+          </select>
+        </div>
+        {field("contact_person", "Contact person")}
+        {field("phone", "Phone", { type: "tel" })}
+        {field("email", "Email", { type: "email" })}
+        {field("address", "Address")}
+        <button type="submit" className="primary-btn" disabled={saving}>{saving ? "Adding…" : "Add Partner"}</button>
+      </form>
+      {!partners.length ? (
+        <div className="empty-state" style={{ padding: "2rem" }}><p>No recycling partners yet.</p></div>
+      ) : (
+        <div className="table-wrap items-table-card">
+          <table className="items-table" aria-label="Recycling partners">
+            <thead>
+              <tr><th>Facility</th><th>Type</th><th>Contact</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              {partners.map((p) => (
+                <tr key={p.id}>
+                  <td><strong>{p.partner_name}</strong><div style={{ fontSize: "0.75rem" }}>{p.address || ""}</div></td>
+                  <td>{p.partner_type}</td>
+                  <td style={{ fontSize: "0.82rem" }}>{[p.contact_person, p.phone, p.email].filter(Boolean).join(" · ") || "—"}</td>
+                  <td><StatusBadge status={p.is_active ? "active" : "inactive"} /></td>
+                  <td>
+                    <button className="secondary-btn" style={{ padding: "3px 10px", fontSize: "0.78rem" }}
+                      onClick={() => onToggle(p.id, !p.is_active).catch((err) => setError(err.message))}>
+                      {p.is_active ? "Deactivate" : "Activate"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -327,7 +429,7 @@ function OrgsSubTab({ orgs, onVerificationChange }) {
                   {org.contact_email || "—"}
                 </td>
                 <td><StatusBadge status={org.verification_status} /></td>
-                <td>{fmtDate(org.created_at)}</td>
+                <td className="cell-date">{fmtDate(org.created_at)}</td>
                 <td>
                   <div className="btn-row">
                     {org.verification_status !== "verified" && (
@@ -377,7 +479,7 @@ function OrgsSubTab({ orgs, onVerificationChange }) {
 }
 
 /* ── AdminDashboard ───────────────────────────────────────── */
-export default function AdminDashboard({ currentSubTab = "overview" }) {
+export default function AdminDashboard({ currentSubTab = "overview", currentUserId }) {
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [items, setItems] = useState([]);
@@ -385,6 +487,7 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
   const [requests, setRequests] = useState([]);
   const [handovers, setHandovers] = useState([]);
   const [orgs, setOrgs] = useState([]);
+  const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [roleUpdating, setRoleUpdating] = useState(null);
@@ -393,7 +496,7 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
     setLoading(true);
     setError("");
     try {
-      const [statsData, usersData, itemsData, collectorsData, requestsData, handoversData, orgsData] =
+      const [statsData, usersData, itemsData, collectorsData, requestsData, handoversData, orgsData, partnersData] =
         await Promise.all([
           fetchAdminStats(),
           fetchAdminUsers().catch(() => []),
@@ -402,6 +505,7 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
           fetchAdminCollectionRequests().catch(() => []),
           fetchAdminHandovers().catch(() => []),
           fetchAllOrganizations().catch(() => []),
+          fetchAdminPartners().catch(() => []),
         ]);
       setStats(statsData);
       setUsers(Array.isArray(usersData) ? usersData : []);
@@ -410,6 +514,7 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
       setRequests(Array.isArray(requestsData) ? requestsData : []);
       setHandovers(Array.isArray(handoversData) ? handoversData : []);
       setOrgs(Array.isArray(orgsData) ? orgsData : []);
+      setPartners(Array.isArray(partnersData) ? partnersData : []);
     } catch (err) {
       setError(err.message || "Failed to load administrative data");
     } finally {
@@ -431,6 +536,26 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
     }
   };
 
+  const handleMarkReceived = async (handoverId) => {
+    try {
+      const res = await markHandoverReceived(handoverId);
+      setHandovers((prev) => prev.map((h) => h.id === handoverId
+        ? { ...h, transfer_status: res.transfer_status, received_at: res.received_at } : h));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleCreatePartner = async (payload) => {
+    const created = await createAdminPartner(payload);
+    setPartners((prev) => [created, ...prev]);
+  };
+
+  const handleTogglePartner = async (partnerId, isActive) => {
+    const updated = await setAdminPartnerActive(partnerId, isActive);
+    setPartners((prev) => prev.map((p) => (p.id === partnerId ? updated : p)));
+  };
+
   const handleOrgVerification = async (orgId, status) => {
     await updateOrgVerification(orgId, status);
     setOrgs((prev) => prev.map((o) => o.id === orgId ? { ...o, verification_status: status } : o));
@@ -445,7 +570,7 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
       {/* Header */}
       <div className="dashboard-header">
         <div>
-          <h2 className="dashboard-title">Platform Administration Hub</h2>
+          <h2 className="dashboard-title">Platform admin</h2>
           <p className="dashboard-subtitle">
             System-wide oversight, user roles, e-waste lifecycle, organisations and partner handovers.
           </p>
@@ -464,8 +589,8 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
       <div style={{ marginTop: "2rem" }}>
         {(currentSubTab === "overview" || currentSubTab === "users") && (
           <div className="admin-section">
-            <div className="section-title"><Shield size={18} aria-hidden="true" /> User Accounts &amp; Role-Based Access</div>
-            <UsersSubTab users={users} roleUpdating={roleUpdating} onRoleChange={handleRoleChange} />
+            <div className="section-title"><Shield size={18} aria-hidden="true" /> Users and roles</div>
+            <UsersSubTab users={users} roleUpdating={roleUpdating} onRoleChange={handleRoleChange} currentUserId={currentUserId} />
           </div>
         )}
 
@@ -477,10 +602,14 @@ export default function AdminDashboard({ currentSubTab = "overview" }) {
         )}
 
         {(currentSubTab === "overview" || currentSubTab === "logistics") && (
-          <LogisticsSubTab
-            requests={requests}
-            handovers={handovers}
-          />
+          <>
+            <LogisticsSubTab
+              requests={requests}
+              handovers={handovers}
+              onMarkReceived={handleMarkReceived}
+            />
+            <PartnersSection partners={partners} onCreate={handleCreatePartner} onToggle={handleTogglePartner} />
+          </>
         )}
 
         {(currentSubTab === "overview" || currentSubTab === "orgs") && (

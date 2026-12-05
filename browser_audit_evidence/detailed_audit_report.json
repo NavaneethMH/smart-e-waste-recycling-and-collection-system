@@ -1,0 +1,80 @@
+{
+  "viewports": {
+    "customer_desktop": {
+      "width": 1280,
+      "height": 800,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_desktop.png",
+      "metrics": {}
+    },
+    "customer_tablet": {
+      "width": 768,
+      "height": 1024,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_tablet.png",
+      "metrics": {}
+    },
+    "customer_mobile": {
+      "width": 375,
+      "height": 812,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\customer_mobile.png",
+      "metrics": {}
+    },
+    "org_admin_desktop": {
+      "width": 1280,
+      "height": 800,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_desktop.png",
+      "metrics": {}
+    },
+    "org_admin_tablet": {
+      "width": 768,
+      "height": 1024,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_tablet.png",
+      "metrics": {}
+    },
+    "org_admin_mobile": {
+      "width": 375,
+      "height": 812,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\org_admin_mobile.png",
+      "metrics": {}
+    },
+    "collector_desktop": {
+      "width": 1280,
+      "height": 800,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_desktop.png",
+      "metrics": {}
+    },
+    "collector_tablet": {
+      "width": 768,
+      "height": 1024,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_tablet.png",
+      "metrics": {}
+    },
+    "collector_mobile": {
+      "width": 375,
+      "height": 812,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\collector_mobile.png",
+      "metrics": {}
+    },
+    "admin_desktop": {
+      "width": 1280,
+      "height": 800,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_desktop.png",
+      "metrics": {}
+    },
+    "admin_tablet": {
+      "width": 768,
+      "height": 1024,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_tablet.png",
+      "metrics": {}
+    },
+    "admin_mobile": {
+      "width": 375,
+      "height": 812,
+      "screenshot": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\Deskky\\mini-project\\browser_audit_evidence\\admin_mobile.png",
+      "metrics": {}
+    }
+  },
+  "accessibility_analysis": {
+    "color_contrast": {}
+  },
+  "keyboard_tab_chain": []
+}

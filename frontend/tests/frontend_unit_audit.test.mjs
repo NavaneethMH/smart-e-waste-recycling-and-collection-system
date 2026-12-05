@@ -97,11 +97,11 @@ test("Design Tokens & Contrast audit in index.css and App.css", () => {
   const appCss = fs.readFileSync(path.join(__dirname, "../src/App.css"), "utf-8");
 
   // Check required color tokens
-  assert.ok(indexCss.includes("--color-canvas:        #0B0F17;"), "Canvas token #0B0F17 present");
-  assert.ok(indexCss.includes("--color-surface-1:     #131924;"), "Surface-1 token #131924 present");
-  assert.ok(indexCss.includes("--color-surface-2:     #1B2433;"), "Surface-2 token #1B2433 present");
-  assert.ok(indexCss.includes("--color-eco-accent:    #059669;"), "Eco-accent token #059669 present");
-  assert.ok(indexCss.includes("--color-text-primary:  #F1F5F9;"), "Text primary #F1F5F9 present");
+  assert.ok(indexCss.includes("--color-canvas:        #F2F3EF;"), "Canvas token #F2F3EF present");
+  assert.ok(indexCss.includes("--color-surface-1:     #FFFFFF;"), "Surface-1 token #FFFFFF present");
+  assert.ok(indexCss.includes("--color-surface-2:     #F7F8F5;"), "Surface-2 token #F7F8F5 present");
+  assert.ok(indexCss.includes("--color-eco-accent:    #1D6B4C;"), "Eco-accent token #1D6B4C present");
+  assert.ok(indexCss.includes("--color-text-primary:  #17201B;"), "Text primary #17201B present");
 
   // Verify responsive breakpoints
   assert.ok(appCss.includes("@media (max-width: 1200px)"), "Desktop/Laptop responsive breakpoint present");

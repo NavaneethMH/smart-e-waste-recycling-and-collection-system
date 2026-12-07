@@ -1,21 +1,21 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchMyItems, fetchItemDetails, fetchItemOffers,
   selectOffer, scheduleCollection, customerDecision
 } from "../services/api";
+import { RefreshCw } from "lucide-react";
 import {
-  Package, CheckCircle, AlertTriangle, ShieldCheck,
-  Calendar, RefreshCw, Info, ArrowRight, XCircle, Building2,
-  Star, ChevronDown, ChevronUp
-} from "lucide-react";
+  fmtMoney, fmtDate, fmtDateTime, humanize, StatusBadge, Button, IconButton, Dialog, ConfirmDialog,
+  friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field, useFieldValidation,
+  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, matchesSearch
+} from "./ui";
+import {
+  CATEGORIES, categoryLabel, summariseImpact, fmtKg,
+  TYPICAL_COMPONENTS, ROUTES, routeFor
+} from "../lib/impact";
+import ImpactPanel from "./ImpactPanel";
 
-/* ── Helpers ──────────────────────────────────────────────── */
-const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fmtDate = (s) => s ? new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
-
-function StatusBadge({ status }) {
-  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>;
-}
+const fmt = fmtMoney;
 
 /* ── Item progress tracker ─────────────────────────────────── */
 const PROGRESS_STEPS = ["Submitted", "Offer chosen", "Pickup", "Inspected", "Paid", "Recycled"];
@@ -29,7 +29,7 @@ const HALTED_LABEL = { rejected: "Rejected", cancelled: "Declined" };
 
 // Paid and Recycled happen independently once the sale is agreed: the organisation
 // may pay before or after the item reaches the recycler.
-function ItemProgress({ status, paymentStatus, handoverStatus, compact = false }) {
+function ItemProgress({ status, paymentStatus, handoverStatus }) {
   const doneSteps = PROGRESS_STEPS.map((_, i) => i < (STEPS_DONE[status] ?? 1));
   if (status === "completed") {
     doneSteps[4] = paymentStatus === "completed";
@@ -39,15 +39,20 @@ function ItemProgress({ status, paymentStatus, handoverStatus, compact = false }
   const halted = HALTED_LABEL[status];
 
   return (
-    <ol className={`progress-tracker ${compact ? "compact" : ""}`} aria-label="Item progress">
+    <ol className="progress-tracker" aria-label="Item progress">
       {PROGRESS_STEPS.map((label, i) => {
         const state = doneSteps[i] ? "done" : i === next ? (halted ? "halted" : "current") : "";
         return (
           <li key={label} className={`progress-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
             <span className="progress-dot" aria-hidden="true">
-              {state === "done" ? "✓" : state === "halted" ? "✕" : i + 1}
+              {state === "done" ? "✓" : state === "halted" ? "✕" : state === "current" ? "" : i + 1}
             </span>
-            <span className="progress-label">{state === "halted" ? halted : label}</span>
+            <span className="progress-label">
+              {state === "halted" ? halted : label}
+              <span className="visually-hidden">
+                {state === "done" ? " (done)" : state === "current" ? " (next)" : state === "halted" ? " (stopped)" : ""}
+              </span>
+            </span>
           </li>
         );
       })}
@@ -55,66 +60,115 @@ function ItemProgress({ status, paymentStatus, handoverStatus, compact = false }
   );
 }
 
-/* ── Offer Card ───────────────────────────────────────────── */
-function OfferCard({ offer, isSelected, onSelect }) {
+/* ── What the next step is, in words ───────────────────────── */
+function nextStepFor(item) {
+  switch (item.status) {
+    case "submitted": return "Waiting for the AI assessment.";
+    case "review_required": return "A reviewer is checking the photos.";
+    case "assessed": return "Choose an offer, then request a pickup.";
+    case "offer_selected": return "Request a pickup so a collector can be assigned.";
+    case "collection_scheduled": return "A collector will contact you to agree a time.";
+    case "inspected": return "Accept or decline the final offer.";
+    case "completed":
+      if (item.payment_status !== "completed") return "Sale agreed. The organisation will record your payment.";
+      if (item.handover_status !== "received") return "Paid. The item is on its way to the recycler.";
+      return "Recycled. Nothing left to do.";
+    case "cancelled": return "You declined the final offer.";
+    case "rejected": return "This item could not be accepted.";
+    default: return "";
+  }
+}
+
+/* ── AI classification, never shown as confirmed ───────────── */
+function Classification({ assessment, inspection, category }) {
+  if (!assessment && !inspection) return null;
+  const confirmed = Boolean(inspection);
+  const condition = confirmed ? inspection.inspected_condition : assessment?.visible_condition;
+  const route = routeFor(condition);
+  const confidence = assessment?.confidence_score != null ? Number(assessment.confidence_score) : null;
+  const lowConfidence = confidence != null && confidence < 0.6;
+  const components = TYPICAL_COMPONENTS[category] || [];
+  const reviewNeeded = assessment?.manual_review_required || assessment?.review_required;
+
   return (
-    <div
-      className={`offer-card ${isSelected ? "selected-offer" : ""}`}
-      onClick={onSelect}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && onSelect()}
-      aria-pressed={isSelected}
-      aria-label={`Offer from ${offer.organization_name}: ${fmt(offer.provisional_amount)}`}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+    <section className="assessment" aria-labelledby="classification-title">
+      <div className="assessment-head">
+        <h3 id="classification-title" className="assessment-title">Classification</h3>
+        {confirmed
+          ? <StatusBadge status="confirmed" label="Confirmed at inspection" />
+          : <StatusBadge status="estimate" label="AI estimate, not yet inspected" />}
+      </div>
+
+      <dl className="detail-list">
         <div>
-          <div className="offer-org-name">{offer.organization_name}</div>
-          {offer.organization_verification_status === "verified" && (
-            <div className="verified-badge" style={{ marginTop: "4px" }}>
-              <ShieldCheck size={12} aria-hidden="true" /> Verified Organisation
-            </div>
-          )}
-          {offer.organization_verification_status !== "verified" && (
-            <div style={{ fontSize: "0.72rem", color: "var(--color-amber-review)", marginTop: "4px" }}>
-              <AlertTriangle size={11} aria-hidden="true" /> Pending Verification
-            </div>
-          )}
+          <dt>Category</dt>
+          <dd>{categoryLabel(assessment?.predicted_category || category)}</dd>
         </div>
-        {isSelected && (
-          <CheckCircle size={20} color="var(--color-eco-accent)" aria-label="Selected" />
+        <div>
+          <dt>{confirmed ? "Inspected condition" : "Visible condition"}</dt>
+          <dd>{humanize(condition) || "—"}</dd>
+        </div>
+        {confirmed && inspection.inspected_weight != null && (
+          <div><dt>Inspected weight</dt><dd>{fmtKg(Number(inspection.inspected_weight))}</dd></div>
         )}
-      </div>
+      </dl>
 
-      <div className="offer-amount-block">
-        <div className="offer-amount-label">Provisional Offer</div>
-        <div className="offer-amount-value">{fmt(offer.provisional_amount)}</div>
-      </div>
-
-      {offer.is_conditional_estimate && (
-        <div className="alert alert-amber" style={{ margin: 0, padding: "6px 10px" }}>
-          <AlertTriangle size={13} aria-hidden="true" />
-          <span style={{ fontSize: "0.72rem" }}>Conditional — subject to physical inspection</span>
+      {confidence != null && !confirmed && (
+        <div className="confidence">
+          <div className="confidence-row">
+            <span>AI confidence</span>
+            <span>{(confidence * 100).toFixed(0)}%</span>
+          </div>
+          <div className="confidence-bar" role="img" aria-label={`AI confidence ${(confidence * 100).toFixed(0)} percent`}>
+            <div className={`confidence-fill ${lowConfidence ? "low" : ""}`} style={{ width: `${Math.round(confidence * 100)}%` }} />
+          </div>
+          {(lowConfidence || reviewNeeded) && (
+            <p className="field-hint">
+              {reviewNeeded ? "Flagged for manual review. " : "Low confidence. "}
+              The collector confirms the condition at pickup.
+            </p>
+          )}
         </div>
       )}
 
-      {offer.conditions && (
-        <div style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>
-          <strong>Conditions:</strong> {offer.conditions}
+      {route && (
+        <div className="stack-2">
+          <p className="small muted">
+            {confirmed ? "Likely route after inspection" : "Suggested route, based on the AI estimate"}
+          </p>
+          <ul className="route-options" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {Object.values(ROUTES).map((r) => (
+              <li key={r.id} className={`route-option ${r.id === route.id ? "suggested" : ""}`}>
+                <span className="route-name">
+                  {r.label}{r.id === route.id && <span className="visually-hidden"> (suggested)</span>}
+                </span>
+                <p className="route-body">{r.body}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      <div className="offer-notice">
-        <Info size={11} aria-hidden="true" style={{ verticalAlign: "middle" }} />{" "}
-        This is a provisional commercial offer subject to physical inspection and your final approval.
-        Not a legally binding commitment.
-      </div>
-    </div>
+      {confirmed && inspection.inspection_findings && (
+        <p className="small"><strong>Inspection notes:</strong> {inspection.inspection_findings}</p>
+      )}
+      {!confirmed && assessment?.review_notes && <p className="small muted">{assessment.review_notes}</p>}
+
+      {components.length > 0 && (
+        <details className="method">
+          <summary>Typical recoverable components</summary>
+          <ul className="component-list">
+            {components.map((c) => <li key={c}>{c}</li>)}
+          </ul>
+          <p>Reference list for this category, not a record of this item.</p>
+        </details>
+      )}
+    </section>
   );
 }
 
-/* ── Offer Selection Modal ────────────────────────────────── */
-function OfferSelectionModal({ item, onClose, onConfirm }) {
+/* ── Offer selection ───────────────────────────────────────── */
+function OfferSelectionDialog({ item, onClose, onConfirm }) {
   const [offers, setOffers] = useState([]);
   const [referenceValuation, setReferenceValuation] = useState(null);
   const [assessment, setAssessment] = useState(null);
@@ -122,409 +176,480 @@ function OfferSelectionModal({ item, onClose, onConfirm }) {
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [step, setStep] = useState(1); // 1=select, 2=confirm
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+  const [pickError, setPickError] = useState("");
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [detail, offerList] = await Promise.all([
-          fetchItemDetails(item.id),
-          fetchItemOffers(item.id)
-        ]);
-        setAssessment(detail.assessment);
-        setReferenceValuation(detail.valuation);
-        setOffers(Array.isArray(offerList) ? offerList : []);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [detail, offerList] = await Promise.all([fetchItemDetails(item.id), fetchItemOffers(item.id)]);
+      setAssessment(detail.assessment);
+      setReferenceValuation(detail.valuation);
+      const list = Array.isArray(offerList) ? offerList : [];
+      list.sort((a, b) => Number(b.provisional_amount) - Number(a.provisional_amount));
+      setOffers(list);
+      // Pre-select the highest offer; the user can change it
+      if (list.length) setSelectedOfferId(list[0].id);
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setLoading(false);
+    }
   }, [item.id]);
 
+  useEffect(() => { load(); }, [load]);
+
   const handleConfirm = async () => {
-    if (!selectedOfferId) return;
     setConfirming(true);
+    setError(null);
     try {
       await selectOffer(item.id, selectedOfferId);
-      onConfirm();
+      const chosen = offers.find((o) => o.id === selectedOfferId);
+      onConfirm(chosen);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       setConfirming(false);
     }
   };
 
+  const goToReview = () => {
+    if (!selectedOfferId) { setPickError("Choose an offer to continue."); return; }
+    setStep(2);
+  };
+
+  const chosen = offers.find((o) => o.id === selectedOfferId);
+  const showSkeleton = loading;
+
+  const footer = step === 1 ? (
+    <>
+      <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
+      {offers.length > 0 && <Button onClick={goToReview}>Review selection</Button>}
+    </>
+  ) : (
+    <>
+      <button type="button" className="secondary-btn" onClick={() => setStep(1)}>Back to offers</button>
+      <Button busy={confirming} busyLabel="Selecting offer…" onClick={handleConfirm}>Select this offer</Button>
+    </>
+  );
+
   return (
-    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="offer-modal-title">
-      <div className="modal-card" style={{ maxWidth: "680px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-          <h3 id="offer-modal-title" style={{ fontSize: "1.1rem" }}>
-            {step === 1 ? "Review & Select Organisation Offer" : "Confirm Offer Selection"}
-          </h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close modal">
-            <XCircle size={18} aria-hidden="true" />
-          </button>
+    <Dialog
+      title={step === 1 ? `Choose an offer for ${item.item_name}` : "Confirm your offer"}
+      description={step === 1 ? "Step 1 of 2: compare organisation offers." : "Step 2 of 2: check and confirm."}
+      onClose={onClose}
+      size="lg"
+      footer={footer}
+    >
+      {error && <ErrorBanner message={error.message} details={error.details} onRetry={step === 1 ? load : undefined} />}
+
+      {showSkeleton && (
+        <div className="stack-4" aria-busy="true" aria-label="Loading offers">
+          <SkeletonBlock height={120} />
+          <SkeletonBlock height={64} />
+          <SkeletonBlock height={64} />
         </div>
+      )}
 
-        {/* Step indicator */}
-        <div className="step-indicator">
-          <div className={`step-dot ${step >= 1 ? (step > 1 ? "done" : "active") : ""}`}>1</div>
-          <div className={`step-line ${step > 1 ? "done" : ""}`} />
-          <div className={`step-dot ${step >= 2 ? "active" : ""}`}>2</div>
+      {!loading && step === 1 && (
+        <div className="stack-4">
+          <Classification assessment={assessment} category={item.item_category} />
+
+          {referenceValuation && (
+            <div className="panel panel-muted">
+              <p className="small muted">Our estimate</p>
+              <p className="amount amount-lg">{fmt(referenceValuation.provisional_amount)}</p>
+              <p className="small muted">
+                An estimate from your photos, not an offer. Compare it with the organisation offers below before you choose.
+              </p>
+            </div>
+          )}
+
+          <fieldset className="offer-list" aria-describedby={pickError ? "offer-pick-error" : undefined}>
+            <legend className="section-title" style={{ marginBottom: "var(--space-2)" }}>
+              Organisation offers ({offers.length})
+            </legend>
+            {offers.length === 0 ? (
+              <EmptyState
+                compact
+                title="No offers yet"
+                body="No organisation offers generated yet. This may be due to no eligible organisations, missing pricing rules, or pending verification. You can still request a pickup from your items list."
+              />
+            ) : offers.map((offer) => (
+              <label key={offer.id} className="offer">
+                <input
+                  type="radio"
+                  name="offer"
+                  value={offer.id}
+                  checked={selectedOfferId === offer.id}
+                  onChange={() => { setSelectedOfferId(offer.id); setPickError(""); }}
+                />
+                <span>
+                  <span className="offer-org">{offer.organization_name}</span>
+                  <span className="offer-meta">
+                    {offer.organization_verification_status === "verified" ? "Verified organisation" : "Verification pending"}
+                    {offer.is_conditional_estimate ? ". Conditional, subject to physical inspection" : ""}
+                  </span>
+                  {offer.conditions && <span className="offer-meta">Conditions: {offer.conditions}</span>}
+                </span>
+                <span className="offer-amount">{fmt(offer.provisional_amount)}</span>
+              </label>
+            ))}
+            {pickError && <p id="offer-pick-error" className="field-error">{pickError}</p>}
+          </fieldset>
+
+          {offers.length > 0 && (
+            <p className="small muted">
+              Each amount is a provisional commercial offer subject to physical inspection and your final approval.
+              Not a legally binding commitment.
+            </p>
+          )}
         </div>
+      )}
 
-        {error && <div className="error-badge">{error}</div>}
-        {loading && <div className="loading-state"><RefreshCw size={18} className="spin" aria-hidden="true" /> Loading offers…</div>}
-
-        {!loading && step === 1 && (
-          <>
-            {/* AI Assessment Card */}
-            {assessment && (
-              <div className="assessment-card">
-                <div className="assessment-header">
-                  <div className="card-title">
-                    <ShieldCheck size={18} color="var(--color-eco-accent)" aria-hidden="true" />
-                    AI Computer Vision Assessment
-                  </div>
-                  {assessment.review_required && (
-                    <div className="alert alert-amber" style={{ margin: 0, padding: "4px 10px", fontSize: "0.72rem" }}>
-                      <AlertTriangle size={12} aria-hidden="true" /> MANUAL REVIEW REQUIRED
-                    </div>
-                  )}
-                </div>
-                <div className="assessment-meta">
-                  <div className="assessment-meta-item">
-                    <label>Detected category</label>
-                    <span>{assessment.predicted_category || item.item_category}</span>
-                  </div>
-                  <div className="assessment-meta-item">
-                    <label>Visible condition</label>
-                    <span>{assessment.visible_condition || "—"}</span>
-                  </div>
-                  <div className="assessment-meta-item">
-                    <label>Confidence</label>
-                    <span style={{ fontFamily: "var(--font-mono)" }}>
-                      {assessment.confidence_score
-                        ? `${(assessment.confidence_score * 100).toFixed(1)}%`
-                        : "—"}
-                    </span>
-                  </div>
-                </div>
-                {assessment.review_notes && (
-                  <div style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)", marginTop: "0.5rem" }}>
-                    {assessment.review_notes}
-                  </div>
-                )}
-                <p className="provisional-notice" style={{ marginTop: "0.5rem" }}>
-                  AI assessment is provisional. Final condition is confirmed by physical inspection.
-                </p>
-              </div>
-            )}
-
-            {/* Platform Reference Valuation */}
-            {referenceValuation && (
-              <div className="ref-valuation-panel">
-                <div className="ref-valuation-title">
-                  Our estimate
-                </div>
-                <div className="ref-valuation-amount">
-                  {fmt(referenceValuation.provisional_amount)}
-                </div>
-                <div className="ref-valuation-note">
-                  An estimate from your photos, not an offer. Compare it with the
-                  organisation offers below before you choose.
-                </div>
-              </div>
-            )}
-
-            {/* Organisation Offers */}
-            <div style={{ marginBottom: "0.75rem" }}>
-              <div className="section-title" style={{ marginBottom: "0.5rem" }}>
-                <Building2 size={18} aria-hidden="true" />
-                Organisation Offers ({offers.length})
-              </div>
-              {offers.length === 0 ? (
-                <div className="empty-state" style={{ padding: "2rem" }}>
-                  <Package size={36} className="empty-icon" aria-hidden="true" />
-                  <p>No organisation offers generated yet. This may be due to no eligible organisations, missing pricing rules, or pending verification.</p>
-                </div>
-              ) : (
-                <div className="offer-grid">
-                  {offers
-                    .slice()
-                    .sort((a, b) => Number(b.provisional_amount) - Number(a.provisional_amount))
-                    .map((offer) => (
-                      <OfferCard
-                        key={offer.id}
-                        offer={offer}
-                        isSelected={selectedOfferId === offer.id}
-                        onSelect={() => setSelectedOfferId(offer.id)}
-                      />
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <div className="btn-row" style={{ marginTop: "1.25rem" }}>
-              <button className="secondary-btn" onClick={onClose}>Cancel</button>
-              <button
-                className="primary-btn"
-                disabled={!selectedOfferId}
-                onClick={() => setStep(2)}
-                style={{ marginLeft: "auto" }}
-              >
-                Review Selection <ArrowRight size={15} aria-hidden="true" />
-              </button>
-            </div>
-          </>
-        )}
-
-        {!loading && step === 2 && (() => {
-          const chosen = offers.find((o) => o.id === selectedOfferId);
-          return (
-            <>
-              <div className="card" style={{ marginBottom: "1.25rem", background: "var(--color-eco-dim)", borderColor: "var(--color-eco-line)" }}>
-                <div style={{ fontSize: "0.9rem", color: "var(--color-text-primary)", fontWeight: 600, marginBottom: "0.5rem" }}>
-                  Selected Organisation Offer
-                </div>
-                <div style={{ fontSize: "1.1rem", fontWeight: 700 }}>{chosen?.organization_name}</div>
-                <div style={{ fontFamily: "var(--font-mono)", fontSize: "2rem", fontWeight: 700, color: "var(--color-eco-accent)", margin: "0.25rem 0" }}>
-                  {chosen && fmt(chosen.provisional_amount)}
-                </div>
-                <p className="provisional-notice">
-                  By proceeding you are requesting a collection from this organisation at the
-                  provisional offer amount above. The final amount will be confirmed after physical
-                  inspection. This is not a legally binding commitment.
-                </p>
-              </div>
-
-              {error && <div className="error-badge">{error}</div>}
-
-              <div className="btn-row">
-                <button className="secondary-btn" onClick={() => setStep(1)}>← Back</button>
-                <button
-                  className="primary-btn"
-                  disabled={confirming}
-                  onClick={handleConfirm}
-                  style={{ marginLeft: "auto" }}
-                >
-                  {confirming ? "Confirming…" : "Confirm & Select Offer"}
-                  <CheckCircle size={15} aria-hidden="true" />
-                </button>
-              </div>
-            </>
-          );
-        })()}
-      </div>
-    </div>
+      {!loading && step === 2 && chosen && (
+        <div className="stack-4">
+          <dl className="detail-list">
+            <div><dt>Organisation</dt><dd>{chosen.organization_name}</dd></div>
+            <div><dt>Provisional offer</dt><dd className="amount amount-lg">{fmt(chosen.provisional_amount)}</dd></div>
+          </dl>
+          <p className="small muted" style={{ maxWidth: "var(--prose-max)" }}>
+            You are asking this organisation to collect your item at the provisional offer amount above.
+            The final amount is confirmed after physical inspection. This is not a legally binding commitment.
+          </p>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
-/* ── Item Detail Modal ────────────────────────────────────── */
-function ItemDetailModal({ itemId, onClose, onReload }) {
+/* ── Item details, final offer decision ────────────────────── */
+function ItemDetailDialog({ itemId, onClose, onReload }) {
+  const toast = useToast();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [deciding, setDeciding] = useState(false);
+  const [error, setError] = useState(null);
+  const [deciding, setDeciding] = useState(null); // "accept" | "decline"
+  const [confirmDecline, setConfirmDecline] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
+    setError(null);
     fetchItemDetails(itemId)
       .then(setDetail)
-      .catch((e) => setError(e.message))
+      .catch((e) => setError(friendlyError(e)))
       .finally(() => setLoading(false));
   }, [itemId]);
 
+  useEffect(() => { load(); }, [load]);
+
   const handleDecision = async (approved) => {
-    setDeciding(true);
+    setDeciding(approved ? "accept" : "decline");
+    setError(null);
     try {
       await customerDecision(itemId, approved);
+      toast(approved ? "Final offer accepted. The organisation will record your payment." : "Final offer declined.");
       onClose();
       onReload();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
+      setConfirmDecline(false);
     } finally {
-      setDeciding(false);
+      setDeciding(null);
     }
   };
 
+  if (confirmDecline && detail) {
+    return (
+      <ConfirmDialog
+        title={`Decline the final offer for "${detail.item.item_name}"?`}
+        body="The sale is cancelled and the item will not be paid for or recycled through this platform. This cannot be undone."
+        confirmLabel="Decline offer"
+        busy={deciding === "decline"}
+        onConfirm={() => handleDecision(false)}
+        onCancel={() => setConfirmDecline(false)}
+      />
+    );
+  }
+
+  const item = detail?.item;
+  const pickup = detail?.collection_request;
+  const awaitingDecision = item?.status === "inspected" && !detail?.purchase;
+
   return (
-    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
-      <div className="modal-card" style={{ maxWidth: "620px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
-          <h3 id="detail-modal-title" style={{ fontSize: "1.05rem" }}>
-            {detail ? detail.item.item_name : "Item Details"}
-          </h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><XCircle size={18} /></button>
-        </div>
-
-        {loading && <div className="loading-state"><RefreshCw size={18} aria-hidden="true" /> Loading…</div>}
-        {error && <div className="error-badge">{error}</div>}
-
-        {detail && (
+    <Dialog
+      title={item ? item.item_name : "Item details"}
+      description={item ? `${categoryLabel(item.item_category)}, submitted ${fmtDate(item.submitted_at)}` : undefined}
+      onClose={onClose}
+      size="lg"
+      footer={
+        awaitingDecision ? (
           <>
-            <ItemProgress
-              status={detail.item.status}
-              paymentStatus={detail.payment?.payment_status}
-              handoverStatus={detail.handover?.transfer_status}
-            />
+            <button type="button" className="danger-btn" onClick={() => setConfirmDecline(true)}>Decline offer</button>
+            <Button busy={deciding === "accept"} busyLabel="Accepting…" onClick={() => handleDecision(true)}>
+              Accept final offer
+            </Button>
+          </>
+        ) : (
+          <button type="button" className="secondary-btn" onClick={onClose}>Close</button>
+        )
+      }
+    >
+      {error && <ErrorBanner message={error.message} details={error.details} onRetry={load} />}
+      {loading && (
+        <div className="stack-4" aria-busy="true" aria-label="Loading item">
+          <SkeletonBlock height={48} />
+          <SkeletonBlock height={140} />
+        </div>
+      )}
 
-            {/* Core info grid */}
-            <div className="detail-fields">
-              {[
-                ["Category", detail.item.item_category],
-                ["Status",   <StatusBadge status={detail.item.status} />],
-                ["Brand",    detail.item.brand || "Unspecified"],
-                ["Model",    detail.item.model || "—"],
-                ["Quantity", detail.item.quantity],
-                ["Submitted", fmtDate(detail.item.submitted_at)],
-              ].map(([label, value]) => (
-                <div key={label} className="detail-field">
-                  <div className="stat-label">{label}</div>
-                  <div style={{ fontWeight: 600, marginTop: "2px" }}>{value}</div>
-                </div>
-              ))}
+      {detail && !loading && (
+        <div className="stack-4">
+          <ItemProgress
+            status={item.status}
+            paymentStatus={detail.payment?.payment_status}
+            handoverStatus={detail.handover?.transfer_status}
+          />
+          <p className="progress-note">{nextStepFor({
+            ...item,
+            payment_status: detail.payment?.payment_status,
+            handover_status: detail.handover?.transfer_status,
+          })}</p>
+
+          {awaitingDecision && detail.valuation?.final_offer_amount && (
+            <div className="banner banner-info">
+              <p className="banner-text">
+                A collector inspected your item and the final offer is{" "}
+                <strong>{fmt(detail.valuation.final_offer_amount)}</strong>. Accept it to agree the sale, or decline it.
+              </p>
             </div>
+          )}
 
-            {/* Valuation */}
-            {detail.valuation && (
-              <div className="ref-valuation-panel" style={{ marginBottom: "1rem" }}>
-                <div className="ref-valuation-title">Our estimate</div>
-                <div className="ref-valuation-amount">{fmt(detail.valuation.provisional_amount)}</div>
-                {detail.valuation.final_offer_amount && (
-                  <div style={{ marginTop: "0.4rem" }}>
-                    <span style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>Final offer: </span>
-                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--color-eco-accent)", fontWeight: 700 }}>
-                      {fmt(detail.valuation.final_offer_amount)}
-                    </span>
-                  </div>
-                )}
-                <div className="ref-valuation-note">
-                  An estimate from your photos, not an offer. Compare it with what organisations offer.
-                </div>
-              </div>
-            )}
-
-            {/* Accept / Decline final offer */}
-            {detail.item.status === "inspected" && !detail.purchase && (
-              <div className="card" style={{ marginBottom: "1rem", borderColor: "var(--color-eco-line)" }}>
-                <p style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)", marginBottom: "0.75rem" }}>
-                  A certified collector has physically verified your device and issued a final offer.
-                  Please accept or decline:
-                </p>
-                <div className="btn-row">
-                  <button className="primary-btn full-width" disabled={deciding} onClick={() => handleDecision(true)}>
-                    <CheckCircle size={15} aria-hidden="true" />
-                    {deciding ? "Processing…" : "Accept & Finalise"}
-                  </button>
-                  <button className="danger-btn" disabled={deciding} onClick={() => handleDecision(false)}>
-                    Decline
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {detail.purchase?.purchase_status === "completed" && (
-              <div className="success-badge">
-                <CheckCircle size={16} aria-hidden="true" />
+          {detail.purchase?.purchase_status === "completed" && (
+            <div className="banner banner-success">
+              <p className="banner-text">
                 Sale agreed at {fmt(detail.purchase.agreed_amount)}.{" "}
                 {detail.payment?.payment_status === "completed"
                   ? <>Paid{detail.payment.transaction_reference ? ` (ref. ${detail.payment.transaction_reference})` : ""}.</>
                   : "The organisation will pay you and record it here."}
-              </div>
-            )}
+              </p>
+            </div>
+          )}
 
-            <button className="secondary-btn full-width" onClick={onClose} style={{ marginTop: "0.5rem" }}>
-              Close
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+          <dl className="detail-list">
+            <div><dt>Status</dt><dd><StatusBadge status={item.status} /></dd></div>
+            <div><dt>Brand</dt><dd>{item.brand || "Unspecified"}</dd></div>
+            <div><dt>Model</dt><dd>{item.model || "—"}</dd></div>
+            <div><dt>Quantity</dt><dd>{item.quantity}</dd></div>
+            <div><dt>Weight</dt><dd>{item.weight_kg ? fmtKg(Number(item.weight_kg)) : "Not recorded"}</dd></div>
+            {detail.valuation && (
+              <div><dt>Our estimate</dt><dd>{fmt(detail.valuation.provisional_amount)}</dd></div>
+            )}
+            {detail.valuation?.final_offer_amount && (
+              <div><dt>Final offer</dt><dd>{fmt(detail.valuation.final_offer_amount)}</dd></div>
+            )}
+          </dl>
+
+          {pickup && (
+            <section className="stack-2" aria-labelledby="pickup-title">
+              <h3 id="pickup-title" className="section-title">Pickup</h3>
+              <dl className="detail-list">
+                <div><dt>Pickup status</dt><dd><StatusBadge status={pickup.status} /></dd></div>
+                <div><dt>Requested</dt><dd>{fmtDateTime(pickup.requested_at)}</dd></div>
+                <div><dt>Scheduled for</dt><dd>{pickup.scheduled_at ? fmtDateTime(pickup.scheduled_at) : "Collector will confirm"}</dd></div>
+                <div style={{ gridColumn: "1 / -1" }}><dt>Address</dt><dd>{pickup.pickup_address}</dd></div>
+              </dl>
+            </section>
+          )}
+
+          <Classification assessment={detail.assessment} inspection={detail.inspection} category={item.item_category} />
+        </div>
+      )}
+    </Dialog>
   );
 }
 
-/* ── Schedule Pickup Modal ────────────────────────────────── */
-function SchedulePickupModal({ item, onClose, onSuccess }) {
-  const [pickupAddress, setPickupAddress] = useState("");
+/* ── Pickup request ────────────────────────────────────────── */
+const SAVED_ADDRESS_KEY = (userId) => `ewaste:pickup-address:${userId || "me"}`;
+
+function SchedulePickupDialog({ item, userId, onClose, onSuccess }) {
+  const saved = typeof localStorage !== "undefined" ? localStorage.getItem(SAVED_ADDRESS_KEY(userId)) : null;
+  const [values, setValues] = useState({ address: saved || "" });
+  const [remember, setRemember] = useState(Boolean(saved));
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+  const { errors, bind, validateAll, clear } = useFieldValidation(values, {
+    address: (v) => {
+      const t = (v || "").trim();
+      if (!t) return "Enter the address where the collector should pick up the item.";
+      if (t.length < 10) return "Add more detail: street, building and pin code.";
+      return "";
+    },
+  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!pickupAddress.trim()) return;
+    if (submitting) return;
+    const { ok } = validateAll();
+    if (!ok) { focusField("pickup-addr"); return; }
     setSubmitting(true);
+    setError(null);
     try {
       const fd = new FormData();
-      fd.append("pickup_address", pickupAddress);
+      fd.append("pickup_address", values.address.trim());
       await scheduleCollection(item.id, fd);
+      if (remember) localStorage.setItem(SAVED_ADDRESS_KEY(userId), values.address.trim());
+      else localStorage.removeItem(SAVED_ADDRESS_KEY(userId));
       onSuccess();
     } catch (err) {
-      setError(err.message);
-    } finally {
+      setError(friendlyError(err));
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="schedule-modal-title">
-      <div className="modal-card" style={{ maxWidth: "480px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
-          <h3 id="schedule-modal-title" style={{ fontSize: "1.05rem" }}>
-            Schedule Pickup — {item.item_name}
-          </h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><XCircle size={18} /></button>
+    <Dialog
+      title={`Request a pickup for ${item.item_name}`}
+      description="We pass your address to the organisation, which assigns a collector. The collector contacts you to agree a time."
+      onClose={onClose}
+      size="md"
+      footer={
+        <>
+          <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
+          <Button type="submit" form="pickup-form" busy={submitting} busyLabel="Requesting pickup…">Request pickup</Button>
+        </>
+      }
+    >
+      <form id="pickup-form" className="form-stack" onSubmit={handleSubmit} noValidate>
+        {error && <ErrorBanner message={error.message} details={error.details} />}
+        <Field id="pickup-addr" label="Pickup address" required error={errors.address}
+          hint="Street, building, floor, landmark and pin code in Bengaluru.">
+          <textarea
+            className="form-textarea"
+            rows={3}
+            autoComplete="street-address"
+            placeholder="12 MG Road, 3rd floor, near Metro, 560001"
+            value={values.address}
+            onChange={(e) => { setValues({ address: e.target.value }); clear("address"); }}
+            {...bind("address")}
+            data-autofocus
+          />
+        </Field>
+        <label className="check-row">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Remember this address on this device
+        </label>
+      </form>
+    </Dialog>
+  );
+}
+
+/* ── Activity: what changed since the last visit ───────────── */
+const SEEN_KEY = (userId) => `ewaste:item-states:${userId || "me"}`;
+const stateOf = (i) => `${i.status}|${i.payment_status || ""}|${i.handover_status || ""}`;
+
+function describe(item) {
+  if (item.status === "completed") {
+    if (item.handover_status === "received") return "was received by a recycling partner";
+    if (item.payment_status === "completed") return "was paid for";
+    return "sale was agreed";
+  }
+  const map = {
+    submitted: "was submitted", assessed: "has offers ready", review_required: "needs a manual review",
+    offer_selected: "offer was selected", collection_scheduled: "pickup was requested",
+    inspected: "was inspected: a final offer is waiting", cancelled: "final offer was declined", rejected: "was rejected",
+  };
+  return map[item.status] || humanize(item.status);
+}
+
+function useActivity(items, userId, ready) {
+  const [changed, setChanged] = useState(new Set());
+  const done = useRef(false);
+  useEffect(() => {
+    if (!ready || done.current) return;
+    done.current = true;
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem(SEEN_KEY(userId)) || "{}"); } catch { seen = {}; }
+    const firstVisit = Object.keys(seen).length === 0;
+    const next = {};
+    const diff = new Set();
+    items.forEach((i) => {
+      next[i.id] = stateOf(i);
+      if (!firstVisit && seen[i.id] !== next[i.id]) diff.add(i.id);
+    });
+    localStorage.setItem(SEEN_KEY(userId), JSON.stringify(next));
+    setChanged(diff);
+  }, [items, userId, ready]);
+  return changed;
+}
+
+function ActivityPanel({ items, changed, onOpen }) {
+  const recent = [...items]
+    .sort((a, b) => (changed.has(b.id) - changed.has(a.id)) || (new Date(b.submitted_at) - new Date(a.submitted_at)))
+    .slice(0, 5);
+  if (!recent.length) return null;
+  return (
+    <section className="section" aria-labelledby="activity-title">
+      <div className="section-head">
+        <div>
+          <h2 id="activity-title" className="section-title">Recent activity</h2>
+          <p className="section-desc">
+            {changed.size > 0
+              ? `${changed.size} item${changed.size === 1 ? "" : "s"} changed since your last visit.`
+              : "No changes since your last visit."}
+          </p>
         </div>
-        <p style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)", marginBottom: "1rem" }}>
-          Provide your doorstep pickup address in Bengaluru.
-        </p>
-        {error && <div className="error-badge">{error}</div>}
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-group">
-            <label htmlFor="pickup-addr">Pickup address</label>
-            <textarea
-              id="pickup-addr"
-              className="form-textarea"
-              rows={3}
-              required
-              placeholder="Street address, building, floor, landmark, pin code…"
-              value={pickupAddress}
-              onChange={(e) => setPickupAddress(e.target.value)}
-            />
-          </div>
-          <div className="btn-row" style={{ marginTop: "0.5rem" }}>
-            <button type="submit" className="primary-btn full-width" disabled={submitting}>
-              <Calendar size={15} aria-hidden="true" />
-              {submitting ? "Scheduling…" : "Confirm Pickup Request"}
-            </button>
-            <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
-          </div>
-        </form>
       </div>
-    </div>
+      <ul className="activity">
+        {recent.map((i) => (
+          <li key={i.id} className={`activity-item ${changed.has(i.id) ? "is-new" : ""}`}>
+            <span className="activity-text">
+              <button type="button" className="link-btn" onClick={() => onOpen(i.id)}>{i.item_name}</button>{" "}
+              {describe(i)}.
+              {changed.has(i.id) && <span className="visually-hidden"> Updated since your last visit.</span>}
+            </span>
+            <span className="activity-time">Submitted {fmtDate(i.submitted_at)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 /* ── Main CustomerDashboard ───────────────────────────────── */
-export default function CustomerDashboard({ onNavigateSubmit }) {
+const STATUS_FILTERS = [
+  { value: "all", label: "All items" },
+  { value: "action", label: "Needs your action" },
+  { value: "progress", label: "In progress" },
+  { value: "done", label: "Finished" },
+];
+const NEEDS_ACTION = ["assessed", "offer_selected", "inspected"];
+const FINISHED = ["completed", "cancelled", "rejected"];
+
+export default function CustomerDashboard({ userId, onNavigateSubmit, onNavigateMap }) {
+  const toast = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(null);
 
   const [offerModal, setOfferModal] = useState(null);     // item object
   const [detailModal, setDetailModal] = useState(null);   // itemId
   const [scheduleModal, setScheduleModal] = useState(null); // item object
 
-  const [offerSuccess, setOfferSuccess] = useState("");
-  const [expandedRow, setExpandedRow] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [category, setCategory] = useState("all");
 
   const loadItems = useCallback(async () => {
     setLoading(true);
-    setError("");
+    setError(null);
     try {
       const data = await fetchMyItems();
-      setItems(data);
+      setItems(Array.isArray(data) ? data : []);
+      setLoaded(true);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setLoading(false);
     }
@@ -532,170 +657,179 @@ export default function CustomerDashboard({ onNavigateSubmit }) {
 
   useEffect(() => { loadItems(); }, [loadItems]);
 
-  const handleOfferConfirmed = () => {
+  const summary = useMemo(() => summariseImpact(items), [items]);
+  const changed = useActivity(items, userId, loaded);
+
+  const visible = useMemo(() => items
+    .filter((i) => matchesSearch(search, i.item_name, i.brand, i.model))
+    .filter((i) => category === "all" || i.item_category === category)
+    .filter((i) => {
+      if (statusFilter === "action") return NEEDS_ACTION.includes(i.status);
+      if (statusFilter === "done") return FINISHED.includes(i.status);
+      if (statusFilter === "progress") return !NEEDS_ACTION.includes(i.status) && !FINISHED.includes(i.status);
+      return true;
+    })
+    .sort((a, b) => new Date(b.submitted_at) - new Date(a.submitted_at)),
+  [items, search, category, statusFilter]);
+
+  const filtered = search || statusFilter !== "all" || category !== "all";
+  const clearFilters = () => { setSearch(""); setStatusFilter("all"); setCategory("all"); };
+  const actionCount = items.filter((i) => NEEDS_ACTION.includes(i.status)).length;
+
+  const handleOfferConfirmed = (chosen) => {
     setOfferModal(null);
-    setOfferSuccess("Offer selected! Now click \"Pickup\" to give your pickup address so the organisation can assign a collector.");
+    toast(`Offer from ${chosen?.organization_name || "the organisation"} selected. Next, request a pickup.`);
     loadItems();
   };
 
   return (
-    <div className="dashboard-container">
-      {/* Header */}
-      <div className="dashboard-header">
-        <div>
-          <h2 className="dashboard-title">Your items</h2>
-          <p className="dashboard-subtitle">
-            Each item you have handed in, with its valuation, offers and pickup status.
-          </p>
+    <div className="view-container">
+      <PageHeader
+        title="My submissions"
+        description="Track each item from offer to pickup, payment and recycling."
+        actions={
+          <>
+            <IconButton label="Refresh items" icon={RefreshCw} onClick={loadItems} />
+            <button type="button" className="primary-btn" onClick={onNavigateSubmit}>Add an item</button>
+          </>
+        }
+      />
+
+      {error && <ErrorBanner message={error.message} details={error.details} onRetry={loadItems} />}
+
+      <KpiStrip
+        label="Your items"
+        loading={loading && !loaded}
+        items={[
+          { label: "Submitted", value: summary.submitted, note: actionCount ? `${actionCount} need your action` : "All up to date" },
+          { label: "Collected", value: summary.collected, note: "Picked up and inspected" },
+          { label: "Recycled", value: summary.recycled, note: "Received by a recycler" },
+          { label: "Weight collected", value: fmtKg(summary.collectedKg), note: "Recorded on items" },
+        ]}
+      />
+
+      <section className="section" aria-labelledby="items-title">
+        <div className="section-head">
+          <div>
+            <h2 id="items-title" className="section-title">Items</h2>
+            <p className="section-desc">Open an item to see its classification, pickup and offer.</p>
+          </div>
         </div>
-        <div className="btn-row">
-          <button className="icon-btn" onClick={loadItems} title="Refresh" aria-label="Refresh items">
-            <RefreshCw size={16} aria-hidden="true" />
-          </button>
-          <button className="primary-btn" onClick={onNavigateSubmit}>
-            Add an item
-          </button>
-        </div>
-      </div>
 
-      {offerSuccess && (
-        <div className="success-badge" style={{ marginBottom: "1rem" }}>
-          <CheckCircle size={16} aria-hidden="true" /> {offerSuccess}
-        </div>
-      )}
-      {error && <div className="error-badge" role="alert">{error}</div>}
+        {(items.length > 0 || loading) && (
+          <ListToolbar
+            search={search}
+            onSearch={setSearch}
+            searchLabel="Search items"
+            placeholder="Name, brand or model"
+            filters={[
+              { id: "cust-status", label: "Show", value: statusFilter, onChange: setStatusFilter, options: STATUS_FILTERS },
+              {
+                id: "cust-cat", label: "Category", value: category, onChange: setCategory,
+                options: [{ value: "all", label: "All categories" }, ...CATEGORIES.map((c) => ({ value: c.id, label: c.label }))],
+              },
+            ]}
+          />
+        )}
 
-      {loading && (
-        <div className="items-table-card">
-          {[1, 2, 3].map((i) => (
-            <div key={i} style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--color-border-subtle)" }}>
-              <div className="skeleton" style={{ height: "16px", width: "60%", marginBottom: "6px" }} />
-              <div className="skeleton" style={{ height: "12px", width: "30%" }} />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {!loading && items.length === 0 && (
-        <div className="empty-state">
-          <Package size={48} className="empty-icon" aria-hidden="true" />
-          <h3>No e-waste items submitted yet</h3>
-          <p>Submit discarded electronics to receive AI valuations and provisional offers from verified organisations.</p>
-          <button className="primary-btn" onClick={onNavigateSubmit}>
-            Submit Discarded Device
-          </button>
-        </div>
-      )}
-
-      {!loading && items.length > 0 && (
-        <div className="table-wrap items-table-card">
-          <table className="items-table" aria-label="My submitted e-waste items">
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th scope="col">Category</th>
-                <th scope="col">Status</th>
-                <th scope="col">Submitted</th>
-                <th scope="col">Actions</th>
-                <th scope="col" style={{ width: "32px" }} />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <React.Fragment key={item.id}>
-                  <tr>
-                    <td className="cell-name">
-                      <strong>{item.item_name}</strong>
-                      {item.brand && <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>{item.brand} {item.model || ""}</div>}
-                    </td>
-                    <td><span className="category-pill">{item.item_category}</span></td>
-                    <td><StatusBadge status={item.status} /></td>
-                    <td className="cell-date">{fmtDate(item.submitted_at)}</td>
-                    <td>
-                      <div className="btn-row">
-                        <button
-                          className="secondary-btn"
-                          style={{ padding: "3px 10px", fontSize: "0.78rem" }}
-                          onClick={() => setDetailModal(item.id)}
-                        >
-                          Details
-                        </button>
-
-                        {item.status === "assessed" && (
-                          <button
-                            className="primary-btn"
-                            style={{ padding: "3px 10px", fontSize: "0.78rem" }}
-                            onClick={() => setOfferModal(item)}
-                          >
-                            <Star size={12} aria-hidden="true" /> View Offers
-                          </button>
-                        )}
-
-                        {/* Pickup follows offer selection; "assessed" covers items that received no offers */}
-                        {(item.status === "offer_selected" || item.status === "assessed") && (
-                          <button
-                            className="secondary-btn"
-                            style={{ padding: "3px 10px", fontSize: "0.78rem" }}
-                            onClick={() => setScheduleModal(item)}
-                          >
-                            <Calendar size={12} aria-hidden="true" /> Pickup
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <button
-                        className="icon-btn"
-                        style={{ width: "26px", height: "26px" }}
-                        onClick={() => setExpandedRow(expandedRow === item.id ? null : item.id)}
-                        aria-expanded={expandedRow === item.id}
-                        aria-label={expandedRow === item.id ? "Collapse" : "Expand"}
-                      >
-                        {expandedRow === item.id
-                          ? <ChevronUp size={14} aria-hidden="true" />
-                          : <ChevronDown size={14} aria-hidden="true" />}
+        <TableFrame
+          label="My submitted e-waste items"
+          footer={!loading && items.length > 0 ? `Showing ${visible.length} of ${items.length} items` : null}
+        >
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col">Category</th>
+              <th scope="col">Status</th>
+              <th scope="col">Next step</th>
+              <th scope="col">Submitted</th>
+              <th scope="col"><span className="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && !loaded && <SkeletonRows rows={4} cols={6} />}
+            {loaded && items.length === 0 && (
+              <tr><td colSpan={6}>
+                <EmptyState
+                  title="No items yet"
+                  body="Add a device to get an AI valuation and offers from verified recycling organisations."
+                  action={<button type="button" className="primary-btn" onClick={onNavigateSubmit}>Add an item</button>}
+                  secondary={<button type="button" className="secondary-btn" onClick={onNavigateMap}>Find drop-off points</button>}
+                />
+              </td></tr>
+            )}
+            {loaded && items.length > 0 && visible.length === 0 && (
+              <tr><td colSpan={6}>
+                <EmptyState
+                  compact
+                  title="No items match your filters"
+                  body="Try a broader search or clear the filters."
+                  action={<button type="button" className="secondary-btn" onClick={clearFilters}>Clear all filters</button>}
+                />
+              </td></tr>
+            )}
+            {visible.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <span className="cell-primary">{item.item_name}</span>
+                  {(item.brand || item.model) && <span className="cell-sub">{[item.brand, item.model].filter(Boolean).join(" ")}</span>}
+                </td>
+                <td>{categoryLabel(item.item_category)}</td>
+                <td><StatusBadge status={item.status} /></td>
+                <td className="cell-sub" style={{ minWidth: 200 }}>{nextStepFor(item)}</td>
+                <td className="cell-date">{fmtDate(item.submitted_at)}</td>
+                <td>
+                  <div className="cell-actions">
+                    {item.status === "assessed" && (
+                      <button type="button" className="primary-btn btn-sm" onClick={() => setOfferModal(item)}>
+                        View offers
                       </button>
-                    </td>
-                  </tr>
-                  {expandedRow === item.id && (
-                    <tr>
-                      <td colSpan={6} style={{ background: "var(--color-surface-2)", padding: "0.75rem 1.25rem" }}>
-                        <ItemProgress status={item.status} paymentStatus={item.payment_status} handoverStatus={item.handover_status} compact />
-                        <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.82rem", color: "var(--color-text-secondary)" }}>
-                          <span>Qty: <strong style={{ color: "var(--color-text-primary)" }}>{item.quantity}</strong></span>
-                          {item.weight_kg && <span>Weight: <strong style={{ color: "var(--color-text-primary)" }}>{item.weight_kg} kg</strong></span>}
-                          {item.description && <span>Notes: <em>{item.description}</em></span>}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                    )}
+                    {/* Pickup follows offer selection; "assessed" covers items that received no offers */}
+                    {(item.status === "offer_selected" || item.status === "assessed") && (
+                      <button
+                        type="button"
+                        className={`${item.status === "offer_selected" ? "primary-btn" : "secondary-btn"} btn-sm`}
+                        onClick={() => setScheduleModal(item)}
+                      >
+                        Request pickup
+                      </button>
+                    )}
+                    {item.status === "inspected" && (
+                      <button type="button" className="primary-btn btn-sm" onClick={() => setDetailModal(item.id)}>
+                        Review final offer
+                      </button>
+                    )}
+                    <button type="button" className="secondary-btn btn-sm" onClick={() => setDetailModal(item.id)}>
+                      View details<span className="visually-hidden"> for {item.item_name}</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </TableFrame>
+      </section>
 
-      {/* Modals */}
+      <ActivityPanel items={items} changed={changed} onOpen={setDetailModal} />
+      <ImpactPanel summary={summary} loading={loading && !loaded} />
+
       {offerModal && (
-        <OfferSelectionModal
-          item={offerModal}
-          onClose={() => setOfferModal(null)}
-          onConfirm={handleOfferConfirmed}
-        />
+        <OfferSelectionDialog item={offerModal} onClose={() => setOfferModal(null)} onConfirm={handleOfferConfirmed} />
       )}
       {detailModal && (
-        <ItemDetailModal
-          itemId={detailModal}
-          onClose={() => setDetailModal(null)}
-          onReload={loadItems}
-        />
+        <ItemDetailDialog itemId={detailModal} onClose={() => setDetailModal(null)} onReload={loadItems} />
       )}
       {scheduleModal && (
-        <SchedulePickupModal
+        <SchedulePickupDialog
           item={scheduleModal}
+          userId={userId}
           onClose={() => setScheduleModal(null)}
-          onSuccess={() => { setScheduleModal(null); loadItems(); }}
+          onSuccess={() => {
+            toast(`Pickup requested for ${scheduleModal.item_name}. A collector will contact you.`);
+            setScheduleModal(null);
+            loadItems();
+          }}
         />
       )}
     </div>

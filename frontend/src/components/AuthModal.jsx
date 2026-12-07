@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { apiRequest, setAuthToken } from "../services/api";
-import { ShieldCheck, Building2 } from "lucide-react";
+import { ErrorBanner, friendlyError } from "./ui";
 import TurnstileWidget, { TURNSTILE_SITEKEY } from "./TurnstileWidget";
 
 // Turnstile action per form; the backend checks the token was issued for that action
@@ -59,9 +59,10 @@ export default function AuthModal({ onLoginSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError("");
     if (needsCaptcha && !captchaToken) {
-      setError("Please complete the human verification check.");
+      setError("Complete the human verification check below, then sign in again.");
       return;
     }
     setLoading(true);
@@ -89,7 +90,8 @@ export default function AuthModal({ onLoginSuccess }) {
       }, headers);
       finish(res.access_token, res.user);
     } catch (err) {
-      setError(err.message);
+      const f = friendlyError(err);
+      setError(f.message);
       // Turnstile tokens are single-use: get a fresh one before any retry
       turnstileRef.current?.reset();
     } finally {
@@ -103,8 +105,7 @@ export default function AuthModal({ onLoginSuccess }) {
   return (
     <div className="auth-card">
       <div className="auth-header">
-        {isOrg ? <Building2 className="auth-icon" size={36} /> : <ShieldCheck className="auth-icon" size={36} />}
-        <h2>{heading.title}</h2>
+        <h1>{heading.title}</h1>
         <p className="auth-subtitle">{heading.subtitle}</p>
       </div>
 
@@ -131,49 +132,49 @@ export default function AuthModal({ onLoginSuccess }) {
         </div>
       )}
 
-      {error && <div className="error-badge">{error}</div>}
+      {error && <ErrorBanner message={error} />}
 
       <form onSubmit={handleSubmit} className="auth-form">
         {isOrg ? (
           <>
             <div className="auth-fieldset-title">Organisation</div>
             <div className="form-group">
-              <label>Organisation name</label>
-              <input type="text" required minLength={2} placeholder="e.g. GreenCycle Recyclers"
+              <label htmlFor="auth-f1">Organisation name</label>
+              <input id="auth-f1" type="text" required minLength={2} placeholder="e.g. GreenCycle Recyclers"
                 value={orgData.name} onChange={setOrg("name")} />
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label>Registration number</label>
-                <input type="text" required minLength={3} placeholder="e.g. KA-EW-2026-014"
+                <label htmlFor="auth-f2">Registration number</label>
+                <input id="auth-f2" type="text" required minLength={3} placeholder="e.g. KA-EW-2026-014"
                   value={orgData.registration_number} onChange={setOrg("registration_number")} />
               </div>
               <div className="form-group">
-                <label>Phone</label>
-                <input type="tel" placeholder="+919876543210"
+                <label htmlFor="auth-f3">Phone</label>
+                <input id="auth-f3" type="tel" placeholder="+919876543210"
                   value={orgData.phone} onChange={setOrg("phone")} />
               </div>
             </div>
             <div className="form-group">
-              <label>Address</label>
-              <input type="text" placeholder="Facility address"
+              <label htmlFor="auth-f4">Address</label>
+              <input id="auth-f4" type="text" placeholder="Facility address"
                 value={orgData.address} onChange={setOrg("address")} />
             </div>
 
             <div className="auth-fieldset-title">Your sign-in</div>
             <div className="form-group">
-              <label>Your full name</label>
-              <input type="text" required minLength={2} placeholder="Your name"
+              <label htmlFor="auth-f5">Your full name</label>
+              <input id="auth-f5" type="text" required minLength={2} autoComplete="name"
                 value={orgData.admin_full_name} onChange={setOrg("admin_full_name")} />
             </div>
             <div className="form-group">
-              <label>Email (you sign in with this)</label>
-              <input type="email" required placeholder="admin@organisation.com"
+              <label htmlFor="auth-f6">Email (you sign in with this)</label>
+              <input id="auth-f6" type="email" required autoComplete="email" placeholder="admin@organisation.com"
                 value={orgData.contact_email} onChange={setOrg("contact_email")} />
             </div>
             <div className="form-group">
-              <label>Password, at least 8 characters</label>
-              <input type="password" required minLength={8} placeholder="••••••••"
+              <label htmlFor="auth-f7">Password, at least 8 characters</label>
+              <input id="auth-f7" type="password" required minLength={8} 
                 value={orgData.admin_password} onChange={setOrg("admin_password")} />
             </div>
           </>
@@ -182,8 +183,8 @@ export default function AuthModal({ onLoginSuccess }) {
             {isRegister && (
               <>
                 <div className="form-group">
-                  <label>Full name</label>
-                  <input
+                  <label htmlFor="auth-f8">Full name</label>
+                  <input id="auth-f8"
                     type="text"
                     required
                     placeholder="e.g. Asha Kumar"
@@ -192,8 +193,8 @@ export default function AuthModal({ onLoginSuccess }) {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Phone</label>
-                  <input
+                  <label htmlFor="auth-f9">Phone</label>
+                  <input id="auth-f9"
                     type="tel"
                     placeholder="+919876543210"
                     value={formData.phone}
@@ -204,8 +205,8 @@ export default function AuthModal({ onLoginSuccess }) {
             )}
 
             <div className="form-group">
-              <label>Email</label>
-              <input
+              <label htmlFor="auth-f10">Email</label>
+              <input id="auth-f10"
                 type="email"
                 required
                 placeholder="you@example.com"
@@ -215,12 +216,13 @@ export default function AuthModal({ onLoginSuccess }) {
             </div>
 
             <div className="form-group">
-              <label>{isRegister ? "Password, at least 8 characters" : "Password"}</label>
-              <input
+              <label htmlFor="auth-f11">{isRegister ? "Password, at least 8 characters" : "Password"}</label>
+              <input id="auth-f11"
                 type="password"
                 required
                 minLength={8}
-                placeholder="••••••••"
+                autoComplete={isRegister ? "new-password" : "current-password"}
+                
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               />
@@ -238,9 +240,9 @@ export default function AuthModal({ onLoginSuccess }) {
           />
         )}
 
-        <button type="submit" className="primary-btn full-width" disabled={loading || (needsCaptcha && !captchaToken)}>
+        <button type="submit" className="primary-btn full-width" aria-busy={loading || undefined}>
           {loading
-            ? "Please wait…"
+            ? (isOrg ? "Registering…" : isRegister ? "Creating account…" : "Signing in…")
             : isOrg
               ? "Register organisation"
               : isRegister
@@ -254,13 +256,13 @@ export default function AuthModal({ onLoginSuccess }) {
           <>
             <span>
               New here?{" "}
-              <button type="button" onClick={() => switchMode("customer")}>
+              <button type="button" className="link-btn" onClick={() => switchMode("customer")}>
                 Create an account
               </button>
             </span>
             <span>
               Run a recycling business?{" "}
-              <button type="button" onClick={() => switchMode("organization")}>
+              <button type="button" className="link-btn" onClick={() => switchMode("organization")}>
                 Register your organisation
               </button>
             </span>
@@ -268,7 +270,7 @@ export default function AuthModal({ onLoginSuccess }) {
         ) : (
           <span>
             Already have an account?{" "}
-            <button type="button" onClick={() => switchMode("login")}>
+            <button type="button" className="link-btn" onClick={() => switchMode("login")}>
               Sign in
             </button>
           </span>

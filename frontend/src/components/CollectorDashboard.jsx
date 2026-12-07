@@ -1,390 +1,228 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchCollectorTasks, fetchCollectorPartners, updateTaskStatus, submitInspection, submitHandover
 } from "../services/api";
+import { RefreshCw } from "lucide-react";
 import {
-  Truck, CheckCircle, RefreshCw,
-  ArrowRight, XCircle, ClipboardCheck, Package, MapPin
-} from "lucide-react";
+  fmtMoney, fmtDateTime, StatusBadge, Button, IconButton, Dialog, friendlyError, ErrorBanner,
+  EmptyState, SkeletonRows, Field, useFieldValidation, focusField, useToast, PageHeader,
+  ListToolbar, TableFrame, matchesSearch
+} from "./ui";
+import { categoryLabel } from "../lib/impact";
 
-/* ── Helpers ──────────────────────────────────────────────── */
+const fmt = fmtMoney;
+
 // Field staff only move a pickup forward; completion follows the customer's decision
 const NEXT_STEP = {
-  assigned: { status: "in_transit", label: "Start trip" },
-  in_transit: { status: "arrived", label: "Mark arrived" },
+  assigned: { status: "in_transit", label: "Start trip", done: "Trip started" },
+  in_transit: { status: "arrived", label: "Mark arrived", done: "Marked as arrived" },
 };
-const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fmtDate = (s) => s ? new Date(s).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
-function StatusBadge({ status }) {
-  return <span className={`status-badge status-${status}`}>{status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>;
+// Which stage of the collector's work a task is in
+function stageOf(t) {
+  if (t.item_status === "completed") return t.handover_status ? "done" : "handover";
+  if (t.item_status === "cancelled") return "done";
+  if (t.item_status === "inspected") return "waiting";
+  if (t.status === "arrived") return "inspect";
+  return "travel";
 }
+const STAGES = [
+  { id: "all", label: "All" },
+  { id: "travel", label: "To collect" },
+  { id: "inspect", label: "To inspect" },
+  { id: "waiting", label: "Awaiting customer" },
+  { id: "handover", label: "To hand over" },
+  { id: "done", label: "Done" },
+];
 
-/* ── Inspection Modal (5-step) ────────────────────────────── */
-function InspectionModal({ task, onClose, onSubmitted }) {
-  const [step, setStep] = useState(1);
-  const [condition, setCondition] = useState("good");
-  const [weight, setWeight] = useState(task.weight_kg ? String(task.weight_kg) : "");
-  const [finalAmount, setFinalAmount] = useState(
-    task.provisional_amount ? String(task.provisional_amount) : ""
-  );
-  const [findings, setFindings] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+const CONDITIONS = [
+  { id: "good", label: "Good", hint: "Intact and working" },
+  { id: "mild", label: "Mild", hint: "Cosmetic damage, still works" },
+  { id: "damaged", label: "Damaged", hint: "Broken parts or not working" },
+];
 
+/* ── Inspection: one form, reviewed before it is recorded ──── */
+function InspectionDialog({ task, onClose, onSubmitted }) {
   const isPerKg = task.rate_unit === "per_kg";
-
-  const handleSubmit = async () => {
-    if (isPerKg && (!weight || isNaN(parseFloat(weight)) || parseFloat(weight) <= 0)) {
-      setError("Weight is required for per-kg pricing and must be a positive number.");
-      return;
-    }
-    if (!finalAmount || isNaN(parseFloat(finalAmount))) {
-      setError("Final offer amount is required.");
-      return;
-    }
-    setSubmitting(true);
-    setError("");
-    try {
-      const fd = new FormData();
-      fd.append("inspected_condition", condition);
-      fd.append("final_amount", finalAmount);
-      fd.append("findings", findings || "Physical verification complete.");
-      if (weight && parseFloat(weight) > 0) fd.append("weight_kg", weight);
-      await submitInspection(task.item_id, fd);
-      onSubmitted();
-    } catch (err) {
-      setError(err.message);
-      setSubmitting(false);
-    }
-  };
-
-  const steps = [
-    "Device Review",
-    "Condition Assessment",
-    isPerKg ? "Weight Measurement" : "Quantity Check",
-    "Final Offer",
-    "Confirm & Submit",
-  ];
-
-  return (
-    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="insp-title">
-      <div className="modal-card" style={{ maxWidth: "520px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
-          <h3 id="insp-title" style={{ fontSize: "1.05rem" }}>
-            Physical Inspection — {task.item_name}
-          </h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><XCircle size={18} /></button>
-        </div>
-
-        {/* Step indicator */}
-        <div className="step-indicator">
-          {steps.map((s, i) => (
-            <React.Fragment key={s}>
-              <div
-                className={`step-dot ${i + 1 < step ? "done" : i + 1 === step ? "active" : ""}`}
-                title={s}
-                aria-label={`Step ${i + 1}: ${s}`}
-              >
-                {i + 1 < step ? <CheckCircle size={12} aria-hidden="true" /> : i + 1}
-              </div>
-              {i < steps.length - 1 && <div className={`step-line ${i + 1 < step ? "done" : ""}`} />}
-            </React.Fragment>
-          ))}
-        </div>
-
-        {error && <div className="error-badge" role="alert">{error}</div>}
-
-        {/* Step 1 — Device Review */}
-        {step === 1 && (
-          <div>
-            <p style={{ fontSize: "0.9rem", color: "var(--color-text-secondary)", marginBottom: "1rem" }}>
-              Review the customer-submitted information before beginning physical verification.
-            </p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem", marginBottom: "1rem" }}>
-              {[
-                ["Item", task.item_name],
-                ["Category", task.item_category],
-                ["Customer", task.customer_name],
-                ["Phone", task.customer_phone],
-                ["Pickup", task.pickup_address],
-                ["Requested", fmtDate(task.requested_at)],
-              ].map(([label, val]) => (
-                <div key={label} className="card" style={{ padding: "0.6rem 0.9rem" }}>
-                  <div className="stat-label">{label}</div>
-                  <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{val || "—"}</div>
-                </div>
-              ))}
-            </div>
-            {task.provisional_amount && (
-              <div className="ref-valuation-panel">
-                <div className="ref-valuation-title"><Package size={13} aria-hidden="true" /> Provisional Offer</div>
-                <div className="ref-valuation-amount">{fmt(task.provisional_amount)}</div>
-                <div className="ref-valuation-note">Reference — final amount set after inspection.</div>
-              </div>
-            )}
-            <div className="btn-row" style={{ marginTop: "0.75rem" }}>
-              <button className="secondary-btn" onClick={onClose}>Cancel</button>
-              <button className="primary-btn" style={{ marginLeft: "auto" }} onClick={() => setStep(2)}>
-                Begin Inspection <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 2 — Condition */}
-        {step === 2 && (
-          <div>
-            <div className="form-group" style={{ marginBottom: "1rem" }}>
-              <label htmlFor="insp-cond">Condition on inspection</label>
-              <select id="insp-cond" className="form-select full-width" value={condition}
-                onChange={(e) => setCondition(e.target.value)}>
-                <option value="good">Good — Fully intact, operational</option>
-                <option value="mild">Mild — Minor cosmetic damage, functional</option>
-                <option value="damaged">Damaged — Broken components, non-functional</option>
-              </select>
-            </div>
-            <div className="btn-row" style={{ marginTop: "1rem" }}>
-              <button className="secondary-btn" onClick={() => setStep(1)}>← Back</button>
-              <button className="primary-btn" style={{ marginLeft: "auto" }} onClick={() => setStep(3)}>
-                Next <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 3 — Weight / Quantity */}
-        {step === 3 && (
-          <div>
-            {isPerKg ? (
-              <div className="form-group" style={{ marginBottom: "1rem" }}>
-                <label htmlFor="insp-weight">Measured weight (kg) <span style={{ color: "var(--color-danger)" }}>*</span></label>
-                <input
-                  id="insp-weight"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  required
-                  className="form-input"
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  placeholder="e.g. 2.5"
-                />
-                <span style={{ fontSize: "0.72rem", color: "var(--color-text-tertiary)" }}>
-                  Required — pricing is per kg. Do not enter quantity in this field.
-                </span>
-              </div>
-            ) : (
-              <div className="alert alert-info">
-                <Package size={15} aria-hidden="true" />
-                <span>Pricing is per unit. Customer submitted quantity: <strong>{task.quantity || "—"}</strong></span>
-              </div>
-            )}
-            <div className="btn-row" style={{ marginTop: "1rem" }}>
-              <button className="secondary-btn" onClick={() => setStep(2)}>← Back</button>
-              <button
-                className="primary-btn"
-                style={{ marginLeft: "auto" }}
-                disabled={isPerKg && (!weight || parseFloat(weight) <= 0)}
-                onClick={() => setStep(4)}
-              >
-                Next <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 4 — Final Offer */}
-        {step === 4 && (
-          <div>
-            <div className="form-group" style={{ marginBottom: "1rem" }}>
-              <label htmlFor="insp-amount">Final offer (₹) <span style={{ color: "var(--color-danger)" }}>*</span></label>
-              <input
-                id="insp-amount"
-                type="number"
-                min="0"
-                step="0.01"
-                required
-                className="form-input"
-                value={finalAmount}
-                onChange={(e) => setFinalAmount(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label htmlFor="insp-findings">Inspection notes</label>
-              <textarea
-                id="insp-findings"
-                className="form-textarea"
-                rows={3}
-                value={findings}
-                onChange={(e) => setFindings(e.target.value)}
-                placeholder="Battery condition, screen test, internal components check, serial number…"
-              />
-            </div>
-            <div className="btn-row" style={{ marginTop: "1rem" }}>
-              <button className="secondary-btn" onClick={() => setStep(3)}>← Back</button>
-              <button
-                className="primary-btn"
-                style={{ marginLeft: "auto" }}
-                disabled={!finalAmount}
-                onClick={() => setStep(5)}
-              >
-                Next <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 5 — Confirm */}
-        {step === 5 && (
-          <div>
-            <div className="card" style={{ marginBottom: "1rem", borderColor: "var(--color-eco-line)", background: "var(--color-eco-dim)" }}>
-              <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--color-text-primary)", marginBottom: "0.5rem" }}>
-                Inspection Summary
-              </div>
-              {[
-                ["Device", task.item_name],
-                ["Condition", condition],
-                ...(isPerKg ? [["Weight", `${weight} kg`]] : []),
-                ["Final Offer", fmt(finalAmount)],
-              ].map(([label, val]) => (
-                <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.88rem" }}>
-                  <span style={{ color: "var(--color-text-secondary)" }}>{label}</span>
-                  <strong>{val}</strong>
-                </div>
-              ))}
-            </div>
-            <p className="provisional-notice" style={{ marginBottom: "1rem" }}>
-              Submitting this form records the final offer. The customer will be notified to accept or decline.
-            </p>
-            {error && <div className="error-badge" role="alert">{error}</div>}
-            <div className="btn-row">
-              <button className="secondary-btn" onClick={() => setStep(4)}>← Back</button>
-              <button
-                className="primary-btn"
-                style={{ marginLeft: "auto" }}
-                disabled={submitting}
-                onClick={handleSubmit}
-              >
-                <CheckCircle size={15} aria-hidden="true" />
-                {submitting ? "Submitting…" : "Finalise & Record"}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ── Handover Modal ───────────────────────────────────────── */
-function HandoverModal({ task, partners, onClose, onSubmitted }) {
-  const [partnerId, setPartnerId] = useState(partners.length > 0 ? partners[0].id : "");
-  const [notes, setNotes] = useState("");
+  const [values, setValues] = useState({
+    condition: "good",
+    weight: task.weight_kg ? String(task.weight_kg) : "",
+    finalAmount: task.provisional_amount ? String(task.provisional_amount) : "",
+    findings: "",
+  });
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+
+  const { errors, bind, validateAll, clear } = useFieldValidation(values, {
+    weight: (v) => {
+      if (!v) return isPerKg ? "Weight is required for per-kg pricing. Enter the measured weight in kg." : "";
+      return Number(v) > 0 ? "" : "Enter a weight above 0 kg.";
+    },
+    finalAmount: (v) => (v === "" ? "Enter the final offer amount." : Number(v) >= 0 ? "" : "Enter an amount of 0 or more."),
+  });
+
+  const set = (name) => (e) => { setValues((v) => ({ ...v, [name]: e.target.value })); clear(name); };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!partnerId.trim()) {
-      setError("Please select an authorized partner facility.");
-      return;
-    }
+    if (submitting) return;
+    const { ok, firstBad } = validateAll();
+    if (!ok) { focusField(`insp-${firstBad}`); return; }
     setSubmitting(true);
-    setError("");
+    setError(null);
     try {
-      await submitHandover({
-        item_id: task.item_id,
-        partner_id: partnerId,
-        handover_notes: notes,
-      });
+      const fd = new FormData();
+      fd.append("inspected_condition", values.condition);
+      fd.append("final_amount", values.finalAmount);
+      fd.append("findings", values.findings.trim() || "Physical verification complete.");
+      if (values.weight && parseFloat(values.weight) > 0) fd.append("weight_kg", values.weight);
+      await submitInspection(task.item_id, fd);
       onSubmitted();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err, "We couldn't record the inspection."));
+      setSubmitting(false);
+    }
+  };
+
+  const diff = task.provisional_amount && values.finalAmount !== ""
+    ? Number(values.finalAmount) - Number(task.provisional_amount) : null;
+
+  return (
+    <Dialog
+      title={`Inspect ${task.item_name}`}
+      description="Record what you find on the doorstep. The customer then accepts or declines the final offer."
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
+          <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
+          <Button type="submit" form="insp-form" busy={submitting} busyLabel="Recording…">Record inspection</Button>
+        </>
+      }
+    >
+      <form id="insp-form" className="form-stack" onSubmit={handleSubmit} noValidate>
+        {error && <ErrorBanner message={error.message} details={error.details} />}
+
+        <dl className="detail-list">
+          <div><dt>Category</dt><dd>{categoryLabel(task.item_category)}</dd></div>
+          <div><dt>Customer</dt><dd>{task.customer_name || "—"}</dd></div>
+          <div><dt>Quantity</dt><dd>{task.quantity || "—"}</dd></div>
+          <div><dt>Pricing</dt><dd>{isPerKg ? "Per kg" : "Per item"}</dd></div>
+          {task.provisional_amount && <div><dt>Provisional offer</dt><dd>{fmt(task.provisional_amount)}</dd></div>}
+        </dl>
+
+        <fieldset className="choice-group" style={{ border: "none", padding: 0, margin: 0 }}>
+          <legend className="field-label">Condition on inspection</legend>
+          <div className="choice-grid">
+            {CONDITIONS.map((c) => (
+              <label key={c.id} className="choice">
+                <input type="radio" name="insp-condition" value={c.id} checked={values.condition === c.id} onChange={set("condition")} />
+                <span><span className="choice-title">{c.label}</span><span className="choice-hint">{c.hint}</span></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="form-row">
+          <Field id="insp-weight" label="Measured weight (kg)" required={isPerKg} optional={!isPerKg} error={errors.weight}
+            hint={isPerKg ? "Required: this organisation prices by weight." : "Helps track recycled weight."}>
+            <input className="form-input" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="2.5"
+              value={values.weight} onChange={set("weight")} {...bind("weight")} />
+          </Field>
+          <Field id="insp-finalAmount" label="Final offer (₹)" required error={errors.finalAmount}
+            hint={diff == null ? undefined : diff === 0 ? "Same as the provisional offer." :
+              `${diff > 0 ? "Above" : "Below"} the provisional offer by ${fmt(Math.abs(diff))}.`}>
+            <input className="form-input" type="number" inputMode="decimal" min="0" step="0.01"
+              value={values.finalAmount} onChange={set("finalAmount")} {...bind("finalAmount")} />
+          </Field>
+        </div>
+
+        <Field id="insp-findings" label="Inspection notes" optional hint="Battery, screen test, missing parts, serial number.">
+          <textarea className="form-textarea" rows={3} value={values.findings} onChange={set("findings")} />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+/* ── Handover to an authorised partner ─────────────────────── */
+function HandoverDialog({ task, partners, onClose, onSubmitted }) {
+  const [values, setValues] = useState({ partnerId: partners.length === 1 ? partners[0].id : "", notes: "" });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const { errors, bind, validateAll, clear } = useFieldValidation(values, {
+    partnerId: (v) => (!v.trim() ? (partners.length ? "Choose the facility receiving the item." : "Enter the partner facility ID or code.") : ""),
+  });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    const { ok } = validateAll();
+    if (!ok) { focusField("hov-partner"); return; }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await submitHandover({ item_id: task.item_id, partner_id: values.partnerId.trim(), handover_notes: values.notes });
+      onSubmitted();
+    } catch (err) {
+      setError(friendlyError(err, "We couldn't record the handover."));
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="handover-title">
-      <div className="modal-card" style={{ maxWidth: "460px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1rem" }}>
-          <h3 id="handover-title" style={{ fontSize: "1.05rem" }}>
-            Partner Handover — {task.item_name}
-          </h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><XCircle size={18} /></button>
-        </div>
-        <p style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)", marginBottom: "1rem" }}>
-          Log physical handover to a certified recycling or refurbishment partner.
-        </p>
-        {error && <div className="error-badge" role="alert">{error}</div>}
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-group">
-            <label htmlFor="hov-partner">Authorized Partner Facility</label>
-            {partners.length > 0 ? (
-              <select
-                id="hov-partner"
-                className="form-select full-width"
-                value={partnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                required
-              >
-                <option value="">Select an authorized facility…</option>
-                {partners.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.partner_name} ({p.partner_type})
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                id="hov-partner"
-                type="text"
-                required
-                className="form-input"
-                value={partnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                placeholder="Partner organisation ID or facility code"
-              />
-            )}
-          </div>
-          <div className="form-group">
-            <label htmlFor="hov-notes">Handover notes</label>
-            <textarea
-              id="hov-notes"
-              className="form-textarea"
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Batch number, consignment ID, seal status, weight…"
-            />
-          </div>
-          <div className="btn-row" style={{ marginTop: "0.5rem" }}>
-            <button type="submit" className="primary-btn full-width" disabled={submitting}>
-              {submitting ? "Recording…" : "Confirm Handover"}
-              <ArrowRight size={15} aria-hidden="true" />
-            </button>
-            <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Dialog
+      title={`Hand over ${task.item_name}`}
+      description="Log the handover to a certified recycling or refurbishment partner."
+      onClose={onClose}
+      size="md"
+      footer={
+        <>
+          <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
+          <Button type="submit" form="hov-form" busy={submitting} busyLabel="Recording…">Record handover</Button>
+        </>
+      }
+    >
+      <form id="hov-form" className="form-stack" onSubmit={handleSubmit} noValidate>
+        {error && <ErrorBanner message={error.message} details={error.details} />}
+        <Field id="hov-partner" label="Authorized Partner Facility" required error={errors.partnerId}>
+          {partners.length > 0 ? (
+            <select className="form-select" value={values.partnerId}
+              onChange={(e) => { setValues((v) => ({ ...v, partnerId: e.target.value })); clear("partnerId"); }} {...bind("partnerId")}>
+              <option value="">Choose a facility</option>
+              {partners.map((p) => <option key={p.id} value={p.id}>{p.partner_name} ({p.partner_type})</option>)}
+            </select>
+          ) : (
+            <input className="form-input" type="text" placeholder="PARTNER-001" value={values.partnerId}
+              onChange={(e) => { setValues((v) => ({ ...v, partnerId: e.target.value })); clear("partnerId"); }} {...bind("partnerId")} />
+          )}
+        </Field>
+        <Field id="hov-notes" label="Handover notes" optional hint="Batch number, consignment ID, seal status.">
+          <textarea className="form-textarea" rows={3} value={values.notes}
+            onChange={(e) => setValues((v) => ({ ...v, notes: e.target.value }))} />
+        </Field>
+      </form>
+    </Dialog>
   );
 }
 
-/* ── CollectorDashboard ───────────────────────────────────── */
+/* ── CollectorDashboard (List / Index) ─────────────────────── */
 export default function CollectorDashboard() {
+  const toast = useToast();
   const [tasks, setTasks] = useState([]);
   const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(null);
   const [inspectionTask, setInspectionTask] = useState(null);
   const [handoverTask, setHandoverTask] = useState(null);
   const [statusUpdating, setStatusUpdating] = useState(null);
+  const [stage, setStage] = useState("all");
+  const [search, setSearch] = useState("");
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
-    setError("");
+    setError(null);
     try {
       const [tasksData, partnersData] = await Promise.all([
         fetchCollectorTasks(),
@@ -392,8 +230,9 @@ export default function CollectorDashboard() {
       ]);
       setTasks(Array.isArray(tasksData) ? tasksData : []);
       setPartners(Array.isArray(partnersData) ? partnersData : []);
+      setLoaded(true);
     } catch (err) {
-      setError(err.message || "Failed to load field tasks");
+      setError(friendlyError(err, "We couldn't load your pickups."));
     } finally {
       setLoading(false);
     }
@@ -401,173 +240,163 @@ export default function CollectorDashboard() {
 
   useEffect(() => { loadTasks(); }, [loadTasks]);
 
-  const handleStatusUpdate = async (requestId, newStatus) => {
-    setStatusUpdating(requestId);
+  const handleStatusUpdate = async (task) => {
+    const next = NEXT_STEP[task.status];
+    setStatusUpdating(task.request_id);
+    setError(null);
     try {
-      await updateTaskStatus(requestId, newStatus);
-      setTasks((prev) => prev.map((t) => t.request_id === requestId ? { ...t, status: newStatus } : t));
+      await updateTaskStatus(task.request_id, next.status);
+      setTasks((prev) => prev.map((t) => t.request_id === task.request_id ? { ...t, status: next.status } : t));
+      toast(`${next.done}: ${task.item_name}.`);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err, "We couldn't update the pickup status."));
     } finally {
       setStatusUpdating(null);
     }
   };
 
+  const counts = useMemo(() => {
+    const c = { all: tasks.length };
+    tasks.forEach((t) => { const s = stageOf(t); c[s] = (c[s] || 0) + 1; });
+    return c;
+  }, [tasks]);
+
+  const visible = tasks
+    .filter((t) => stage === "all" || stageOf(t) === stage)
+    .filter((t) => matchesSearch(search, t.item_name, t.customer_name, t.pickup_address));
+  const filtered = stage !== "all" || search;
+
   return (
-    <div className="dashboard-container">
-      {/* Header */}
-      <div className="dashboard-header">
-        <div>
-          <h2 className="dashboard-title">Your pickups</h2>
-          <p className="dashboard-subtitle">
-            Collect items, check them on the doorstep, confirm the price and hand them to a partner facility.
-          </p>
-        </div>
-        <button className="icon-btn" onClick={loadTasks} title="Refresh" aria-label="Refresh tasks">
-          <RefreshCw size={16} aria-hidden="true" />
-        </button>
+    <div className="view-container">
+      <PageHeader
+        title="Field pickups"
+        description="Collect items, inspect them on the doorstep, confirm the price and hand them to a partner facility."
+        actions={<IconButton label="Refresh pickups" icon={RefreshCw} onClick={loadTasks} />}
+      />
+
+      {error && <ErrorBanner message={error.message} details={error.details} onRetry={loadTasks} />}
+
+      <div className="seg-tabs" role="group" aria-label="Filter pickups by stage">
+        {STAGES.map((s) => (
+          <button key={s.id} type="button" className="seg-tab" aria-pressed={stage === s.id} onClick={() => setStage(s.id)}>
+            {s.label} <span className="seg-count">{loaded ? counts[s.id] || 0 : "–"}</span>
+          </button>
+        ))}
       </div>
 
-      {error && <div className="error-badge" role="alert">{error}</div>}
-
-      {loading && (
-        <div className="items-table-card">
-          {[1, 2].map((i) => (
-            <div key={i} style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--color-border-subtle)" }}>
-              <div className="skeleton" style={{ height: "16px", width: "55%", marginBottom: "6px" }} />
-              <div className="skeleton" style={{ height: "12px", width: "35%" }} />
-            </div>
-          ))}
-        </div>
+      {(tasks.length > 0 || loading) && (
+        <ListToolbar search={search} onSearch={setSearch} searchLabel="Search pickups" placeholder="Item, customer or address" />
       )}
 
-      {!loading && tasks.length === 0 && (
-        <div className="empty-state">
-          <Truck size={48} className="empty-icon" aria-hidden="true" />
-          <h3>No collection tasks assigned</h3>
-          <p>Your assigned pickup requests will appear here. Check back after a dispatcher assigns a task.</p>
-        </div>
-      )}
-
-      {!loading && tasks.length > 0 && (
-        <div className="table-wrap items-table-card">
-          <table className="items-table" aria-label="Assigned collection tasks">
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th scope="col">Customer</th>
-                <th scope="col">Address</th>
-                <th scope="col">Amount</th>
-                <th scope="col">Status</th>
-                <th scope="col">Update Status</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((task) => (
-                <tr key={task.request_id}>
-                  <td>
-                    <strong>{task.item_name}</strong>
-                    <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
-                      {task.item_category}
-                    </div>
-                  </td>
-                  <td>
-                    <div>{task.customer_name}</div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
-                      {task.customer_phone}
-                    </div>
-                  </td>
-                  <td style={{ maxWidth: "180px" }}>
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: "4px" }}>
-                      <MapPin size={12} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
-                      <span style={{ fontSize: "0.82rem" }}>{task.pickup_address}</span>
-                    </div>
-                  </td>
-                  <td>
-                    {task.final_offer_amount ? (
-                      <div>
-                        <span className="amount" style={{ fontSize: "0.9rem" }}>{fmt(task.final_offer_amount)}</span>
-                        <div style={{ fontSize: "0.68rem", color: "var(--color-eco-accent)", fontWeight: 600 }}>Final</div>
-                      </div>
-                    ) : task.provisional_amount ? (
-                      <div>
-                        <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600 }}>{fmt(task.provisional_amount)}</span>
-                        <div style={{ fontSize: "0.68rem", color: "var(--color-text-tertiary)" }}>PROVISIONAL</div>
-                      </div>
-                    ) : "—"}
-                  </td>
-                  <td><StatusBadge status={task.status} /></td>
-                  <td>
-                    {NEXT_STEP[task.status] ? (
-                      <button
-                        className="secondary-btn"
-                        style={{ padding: "3px 10px", fontSize: "0.78rem" }}
-                        disabled={statusUpdating === task.request_id}
-                        onClick={() => handleStatusUpdate(task.request_id, NEXT_STEP[task.status].status)}
-                      >
-                        {NEXT_STEP[task.status].label}
-                      </button>
-                    ) : (
-                      <span style={{ fontSize: "0.78rem", color: "var(--color-text-tertiary)" }}>
-                        {task.status === "arrived" && task.item_status === "collection_scheduled" ? "Inspect the item" : "—"}
-                      </span>
+      <TableFrame
+        label="Assigned collection tasks"
+        footer={loaded && tasks.length > 0 ? `Showing ${visible.length} of ${tasks.length} pickups` : null}
+      >
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col">Customer</th>
+            <th scope="col">Pickup address</th>
+            <th scope="col" className="num">Amount</th>
+            <th scope="col">Status</th>
+            <th scope="col">Next action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {loading && !loaded && <SkeletonRows rows={3} cols={6} />}
+          {loaded && tasks.length === 0 && (
+            <tr><td colSpan={6}>
+              <EmptyState
+                title="No pickups assigned yet"
+                body="When your organisation assigns you a pickup, it appears here with the customer's address and contact."
+                action={<button type="button" className="secondary-btn" onClick={loadTasks}>Check for new pickups</button>}
+              />
+            </td></tr>
+          )}
+          {loaded && tasks.length > 0 && visible.length === 0 && (
+            <tr><td colSpan={6}>
+              <EmptyState
+                compact
+                title="No pickups match"
+                body="Nothing at this stage matches your search."
+                action={<button type="button" className="secondary-btn" onClick={() => { setStage("all"); setSearch(""); }}>Clear all filters</button>}
+              />
+            </td></tr>
+          )}
+          {visible.map((task) => {
+            const next = NEXT_STEP[task.status];
+            const s = stageOf(task);
+            return (
+              <tr key={task.request_id}>
+                <td>
+                  <span className="cell-primary">{task.item_name}</span>
+                  <span className="cell-sub">{categoryLabel(task.item_category)}{task.requested_at ? `, requested ${fmtDateTime(task.requested_at)}` : ""}</span>
+                </td>
+                <td>
+                  <span className="cell-primary">{task.customer_name || "—"}</span>
+                  {task.customer_phone && <a className="cell-sub" href={`tel:${task.customer_phone}`}>{task.customer_phone}</a>}
+                </td>
+                <td style={{ minWidth: 180, maxWidth: 260 }}>{task.pickup_address}</td>
+                <td className="num">
+                  {task.final_offer_amount ? (
+                    <><span className="amount">{fmt(task.final_offer_amount)}</span><span className="cell-sub">Final</span></>
+                  ) : task.provisional_amount ? (
+                    <><span className="amount">{fmt(task.provisional_amount)}</span><span className="cell-sub">Provisional</span></>
+                  ) : "—"}
+                </td>
+                <td><StatusBadge status={task.status} /></td>
+                <td>
+                  <div className="cell-actions">
+                    {next && (
+                      <Button size="sm" variant="primary" busy={statusUpdating === task.request_id} busyLabel="Updating…"
+                        onClick={() => handleStatusUpdate(task)}>
+                        {next.label}<span className="visually-hidden"> for {task.item_name}</span>
+                      </Button>
                     )}
-                  </td>
-                  <td>
-                    <div className="btn-row">
-                      {task.item_status === "collection_scheduled" && task.status === "arrived" && (
-                      <button
-                        className="secondary-btn"
-                        style={{ padding: "3px 10px", fontSize: "0.78rem" }}
-                        onClick={() => setInspectionTask(task)}
-                        aria-label={`Inspect ${task.item_name}`}
-                      >
-                        <ClipboardCheck size={13} aria-hidden="true" /> Inspect
+                    {s === "inspect" && task.item_status === "collection_scheduled" && (
+                      <button type="button" className="primary-btn btn-sm" onClick={() => setInspectionTask(task)}>
+                        Inspect item<span className="visually-hidden"> {task.item_name}</span>
                       </button>
-                      )}
-                      {task.item_status === "inspected" && (
-                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Awaiting customer decision</span>
-                      )}
-                      {task.item_status === "cancelled" && (
-                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Customer declined</span>
-                      )}
-                      {task.item_status === "completed" && task.handover_status && (
-                        <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>Handed over ({task.handover_status.replace(/_/g, " ")})</span>
-                      )}
-                      {task.item_status === "completed" && !task.handover_status && (
-                      <button
-                        className="primary-btn"
-                        style={{ padding: "3px 10px", fontSize: "0.78rem" }}
-                        onClick={() => setHandoverTask(task)}
-                        aria-label={`Handover ${task.item_name}`}
-                      >
-                        <ArrowRight size={13} aria-hidden="true" /> Handover
+                    )}
+                    {s === "handover" && (
+                      <button type="button" className="primary-btn btn-sm" onClick={() => setHandoverTask(task)}>
+                        Hand over<span className="visually-hidden"> {task.item_name}</span>
                       </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                    )}
+                    {s === "waiting" && <span className="cell-sub">Awaiting customer decision</span>}
+                    {task.item_status === "cancelled" && <span className="cell-sub">Customer declined</span>}
+                    {task.item_status === "completed" && task.handover_status && (
+                      <StatusBadge status={task.handover_status} label={`Handover ${task.handover_status.replace(/_/g, " ")}`} />
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </TableFrame>
 
-      {/* Modals */}
       {inspectionTask && (
-        <InspectionModal
+        <InspectionDialog
           task={inspectionTask}
           onClose={() => setInspectionTask(null)}
-          onSubmitted={() => { setInspectionTask(null); loadTasks(); }}
+          onSubmitted={() => {
+            toast(`Inspection recorded for ${inspectionTask.item_name}. The customer can now accept or decline.`);
+            setInspectionTask(null);
+            loadTasks();
+          }}
         />
       )}
       {handoverTask && (
-        <HandoverModal
+        <HandoverDialog
           task={handoverTask}
           partners={partners}
           onClose={() => setHandoverTask(null)}
-          onSubmitted={() => { setHandoverTask(null); loadTasks(); }}
+          onSubmitted={() => {
+            toast(`Handover recorded for ${handoverTask.item_name}.`);
+            setHandoverTask(null);
+            loadTasks();
+          }}
         />
       )}
     </div>

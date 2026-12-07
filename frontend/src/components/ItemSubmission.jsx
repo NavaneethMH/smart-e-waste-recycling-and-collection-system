@@ -1,50 +1,81 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { apiRequest, apiFormRequest } from "../services/api";
-import { Camera, AlertCircle, CheckCircle, Info, X } from "lucide-react";
+import { Camera, X } from "lucide-react";
+import {
+  Button, IconButton, Field, useFieldValidation, focusField, friendlyError, ErrorBanner,
+  PageHeader, fmtMoney, useToast, StatusBadge, humanize
+} from "./ui";
+import { CATEGORIES, categoryLabel } from "../lib/impact";
 
-const CATEGORIES = [
-  { id: "phones", label: "Phones (Smartphones, Mobiles)" },
-  { id: "computers", label: "Computers (Laptops, Desktops, Cabinets)" },
-  { id: "tvs", label: "TVs & Displays" },
-  { id: "cables", label: "Cables, Chargers & Wires" },
-  { id: "appliances", label: "Small Appliances (Microwaves, Kettles)" }
+// "" is accepted by the backend: no declared category, so the item goes to manual review
+const CATEGORY_CHOICES = [
+  ...CATEGORIES,
+  { id: "", label: "Other or not sure", hint: "We'll review the photos by hand" },
+];
+
+const CONDITIONS = [
+  { id: "Works, light wear", label: "Works", hint: "Turns on, light wear" },
+  { id: "Minor faults", label: "Minor faults", hint: "Scratches or small faults" },
+  { id: "Damaged or not working", label: "Damaged", hint: "Broken or won't turn on" },
 ];
 
 const ANGLES = [
-  { id: "front", title: "1. Front View", hint: "Required", required: true },
-  { id: "rear", title: "2. Rear / Back View", hint: "Optional" },
-  { id: "side", title: "3. Side / Edge View", hint: "Optional" },
-  { id: "closeup", title: "4. Damage Close-up", hint: "Optional" }
+  { id: "front", title: "Front", required: true },
+  { id: "rear", title: "Back" },
+  { id: "side", title: "Side" },
+  { id: "closeup", title: "Damage close-up" },
 ];
 
-export default function ItemSubmission({ onItemSubmitted }) {
-  const [formData, setFormData] = useState({
-    item_category: "phones",
-    item_name: "",
-    brand: "",
-    model: "",
-    description: "",
-    weight: "",
-    quantity: 1
-  });
+const MAX_PHOTO_MB = 10;
+const EMPTY = {
+  item_category: "phones",
+  item_name: "",
+  brand: "",
+  model: "",
+  condition: CONDITIONS[0].id,
+  description: "",
+  weight: "",
+  quantity: "1",
+};
+const DRAFT_KEY = "ewaste:submit-draft";
 
-  const [images, setImages] = useState({
-    front: null,
-    rear: null,
-    side: null,
-    closeup: null
-  });
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    return d && d.values ? d : null;
+  } catch { return null; }
+}
 
+export default function ItemSubmission({ onItemSubmitted, onNavigateMap }) {
+  const toast = useToast();
+  const draft = useRef(loadDraft()).current;
+  const [formData, setFormData] = useState(draft ? { ...EMPTY, ...draft.values } : EMPTY);
+  const [draftRestored, setDraftRestored] = useState(Boolean(draft));
+  const [images, setImages] = useState({ front: null, rear: null, side: null, closeup: null });
+  const [photoError, setPhotoError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [successMsg, setSuccessMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
+  const [error, setError] = useState(null);
 
   // Item created but not yet assessed (e.g. upload failed): retry uploads to the same item
   const [pendingItemId, setPendingItemId] = useState(null);
   const [result, setResult] = useState(null);
   const [fileInputKey, setFileInputKey] = useState(0);
-
   const [previews, setPreviews] = useState({});
+
+  const { errors, bind, validateAll, clear } = useFieldValidation(formData, {
+    item_name: (v) => (!v.trim() ? "Enter a name, such as the brand and model." : v.trim().length > 120 ? "Keep the name under 120 characters." : ""),
+    weight: (v) => (v === "" ? "" : !(Number(v) > 0) ? "Enter a weight above 0, like 0.2 for a phone." : Number(v) > 500 ? "Enter a weight under 500 kg." : ""),
+    quantity: (v) => (!Number.isInteger(Number(v)) || Number(v) < 1 || Number(v) > 1000 ? "Enter a whole number from 1 to 1000." : ""),
+  });
+
+  // Save text fields as a draft so a refresh or wrong click loses nothing
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const dirty = Object.keys(EMPTY).some((k) => formData[k] !== EMPTY[k]);
+      if (dirty) localStorage.setItem(DRAFT_KEY, JSON.stringify({ values: formData, at: Date.now() }));
+    }, 800);
+    return () => clearTimeout(t);
+  }, [formData]);
 
   // Keep a thumbnail URL for each chosen photo and release it when replaced
   useEffect(() => {
@@ -56,44 +87,58 @@ export default function ItemSubmission({ onItemSubmitted }) {
     return () => Object.values(urls).forEach((u) => URL.revokeObjectURL(u));
   }, [images]);
 
+  const set = (name) => (e) => { setFormData((f) => ({ ...f, [name]: e.target.value })); clear(name); };
+
+  const discardDraft = () => {
+    localStorage.removeItem(DRAFT_KEY);
+    setFormData(EMPTY);
+    setDraftRestored(false);
+  };
+
   const handleImageChange = (angle, e) => {
     const file = e.target.files[0] || null;
+    if (file && !file.type.startsWith("image/")) {
+      setPhotoError("Choose an image file, such as a JPG or PNG photo.");
+      return;
+    }
+    if (file && file.size > MAX_PHOTO_MB * 1024 * 1024) {
+      setPhotoError(`That photo is over ${MAX_PHOTO_MB} MB. Choose a smaller photo.`);
+      return;
+    }
+    if (angle === "front") setPhotoError("");
     setImages((prev) => ({ ...prev, [angle]: file }));
   };
 
-  const clearImage = (angle, e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setImages((prev) => ({ ...prev, [angle]: null }));
-  };
+  const clearImage = (angle) => setImages((prev) => ({ ...prev, [angle]: null }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setErrorMsg("");
-    setSuccessMsg("");
+    if (loading) return;
+    setError(null);
     setResult(null);
 
-    const files = ["front", "rear", "side", "closeup"].map((a) => images[a]).filter(Boolean);
-    if (!images.front) {
-      setErrorMsg("A front view photo is required for the AI assessment.");
-      return;
-    }
-    setLoading(true);
+    const { ok, firstBad } = validateAll();
+    const photoMissing = !images.front;
+    if (photoMissing) setPhotoError("Add a front photo. The AI needs it to assess the item.");
+    if (!ok) { focusField(`sub-${firstBad}`); return; }
+    if (photoMissing) { focusField("photo-front"); return; }
 
+    const files = ANGLES.map((a) => images[a.id]).filter(Boolean);
+    setLoading(true);
     try {
       let itemId = pendingItemId;
-      let itemName = formData.item_name;
+      let itemName = formData.item_name.trim();
       if (!itemId) {
+        const notes = [`Condition (customer): ${formData.condition}.`, formData.description.trim()].filter(Boolean).join(" ");
         const payload = {
           item_category: formData.item_category,
-          item_name: formData.item_name,
-          brand: formData.brand || null,
-          model: formData.model || null,
-          description: formData.description || null,
+          item_name: itemName,
+          brand: formData.brand.trim() || null,
+          model: formData.model.trim() || null,
+          description: notes,
           weight: formData.weight ? parseFloat(formData.weight) : null,
-          quantity: parseInt(formData.quantity, 10) || 1
+          quantity: parseInt(formData.quantity, 10) || 1,
         };
-
         const created = await apiRequest("/items/", "POST", payload);
         itemId = created.id;
         itemName = created.item_name;
@@ -104,228 +149,217 @@ export default function ItemSubmission({ onItemSubmitted }) {
       files.forEach((f) => fd.append("files", f));
       const assessed = await apiFormRequest(`/items/${itemId}/upload-and-assess`, fd);
       setPendingItemId(null);
-      setResult(assessed);
-      setSuccessMsg(
-        assessed.success
-          ? `"${itemName}" was assessed. You can compare the organisation offers in My Submissions.`
-          : `"${itemName}" was not accepted. See the reasons below.`
-      );
+      setResult({ ...assessed, itemName });
+      toast(assessed.success ? `${itemName} assessed. Offers are ready to compare.` : `${itemName} could not be accepted.`,
+        assessed.success ? "success" : "error");
       setImages({ front: null, rear: null, side: null, closeup: null });
       setFileInputKey((k) => k + 1);
-      setFormData({
-        item_category: "phones",
-        item_name: "",
-        brand: "",
-        model: "",
-        description: "",
-        weight: "",
-        quantity: 1
-      });
+      setFormData(EMPTY);
+      localStorage.removeItem(DRAFT_KEY);
+      setDraftRestored(false);
+      requestAnimationFrame(() => document.getElementById("submit-result")?.focus());
     } catch (err) {
-      setErrorMsg(err.message || "Submission failed");
+      setError(friendlyError(err, "We couldn't submit the item."));
     } finally {
       setLoading(false);
     }
   };
 
+  const conf = result?.assessment?.confidence_score;
+
   return (
-    <div className="card-container">
-      <div className="card-header">
-        <h2>Submit E-Waste for AI Assessment</h2>
-        <p className="card-desc">
-          Capture multiple angles of the device to facilitate provisional category identification and visible condition assessment.
-        </p>
-      </div>
-
-      <div className="notice-banner">
-        <Info size={20} />
-        <span>
-          <strong>Notice:</strong> Valuations are provisional estimates. Physical inspection is required before final offer approval.
-        </span>
-      </div>
-
-      {successMsg && (
-        <div className="success-badge">
-          <CheckCircle size={18} />
-          <span>{successMsg}</span>
-        </div>
-      )}
-
-      {errorMsg && (
-        <div className="error-badge">
-          <AlertCircle size={18} />
-          <span>{errorMsg}</span>
-        </div>
-      )}
+    <div className="view-container">
+      <PageHeader
+        title="Add an item"
+        description="Describe the device and add photos. The AI gives a provisional assessment and organisations send offers."
+      />
 
       {result && (
-        <div className={`card-container ${result.success ? "" : "result-rejected"}`} role="status">
-          {result.success ? (
-            <>
-              <h3>Assessment</h3>
-              <p>
-                Category: <strong>{result.assessment.predicted_category}</strong> · Condition:{" "}
-                <strong>{result.assessment.visible_condition}</strong> · Confidence:{" "}
-                <strong>{(result.assessment.confidence_score * 100).toFixed(1)}%</strong>
-              </p>
-              {result.assessment.manual_review_required && (
-                <p className="section-note">Flagged for manual review: {result.assessment.review_notes}</p>
-              )}
-              <p>
-                Platform reference valuation:{" "}
-                <strong>₹{Number(result.reference_valuation.provisional_amount).toLocaleString("en-IN")}</strong>
-                {" · "}
-                {result.marketplace_offers.length} organisation offer(s) received
-              </p>
-            </>
-          ) : (
-            <>
-              <h3>We can't accept this item</h3>
-              <ul>
-                {(result.rejection_reasons || []).map((r, i) => <li key={i}>{r}</li>)}
-              </ul>
-            </>
-          )}
-          <button type="button" className="primary-btn" onClick={() => onItemSubmitted && onItemSubmitted()}>
-            Go to My Submissions
-          </button>
-        </div>
+        <section id="submit-result" tabIndex={-1} className={`banner ${result.success ? "banner-success" : "banner-error"}`} aria-live="polite">
+          <div className="banner-text stack-2">
+            {result.success ? (
+              <>
+                <strong>{result.itemName} was assessed.</strong>
+                <span>
+                  {categoryLabel(result.assessment.predicted_category)}, {humanize(result.assessment.visible_condition).toLowerCase()} condition
+                  {conf != null && <>, {(conf * 100).toFixed(0)}% AI confidence</>}.{" "}
+                  Our estimate is {fmtMoney(result.reference_valuation?.provisional_amount)} and{" "}
+                  {result.marketplace_offers.length} organisation offer(s) arrived.
+                </span>
+                <span><StatusBadge status="estimate" label="AI estimate" /> A collector confirms the condition at pickup.</span>
+                {result.assessment.manual_review_required && (
+                  <span>Flagged for manual review: {result.assessment.review_notes}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <strong>We can't accept {result.itemName}.</strong>
+                <ul className="reason-list">
+                  {(result.rejection_reasons || []).map((r, i) => <li key={i}>{r}</li>)}
+                </ul>
+              </>
+            )}
+          </div>
+          <div className="banner-actions">
+            <button type="button" className="primary-btn btn-sm" onClick={() => onItemSubmitted && onItemSubmitted()}>
+              {result.success ? "Compare offers" : "Go to my submissions"}
+            </button>
+          </div>
+        </section>
       )}
 
-      <form onSubmit={handleSubmit} className="form-grid">
-        <div className="form-section">
-          <h3>1. About the item</h3>
-          <div className="form-group">
-            <label>E-Waste Category</label>
-            <select
-              value={formData.item_category}
-              onChange={(e) => setFormData({ ...formData, item_category: e.target.value })}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="form-page">
+        <form onSubmit={handleSubmit} className="panel form-card" noValidate aria-labelledby="sub-form-title">
+          <h2 id="sub-form-title" className="visually-hidden">Item details and photos</h2>
 
-          <div className="form-group">
-            <label>Item name</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Dell Inspiron 15"
-              value={formData.item_name}
-              onChange={(e) => setFormData({ ...formData, item_name: e.target.value })}
+          {draftRestored && (
+            <div className="banner banner-info draft-note">
+              <p className="banner-text">Draft restored from your last visit. Photos are not saved, so add them again.</p>
+              <button type="button" className="ghost-btn btn-sm" onClick={discardDraft}>Discard draft</button>
+            </div>
+          )}
+          {error && (
+            <ErrorBanner
+              message={pendingItemId ? `${error.message} Your item details are saved, so you only need to retry the photos.` : error.message}
+              details={error.details}
             />
-          </div>
+          )}
 
-          <div className="form-row">
-            <div className="form-group half">
-              <label>Brand</label>
-              <input
-                type="text"
-                placeholder="e.g. Dell"
-                value={formData.brand}
-                onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
-              />
-            </div>
-            <div className="form-group half">
-              <label>Model</label>
-              <input
-                type="text"
-                placeholder="e.g. 5570"
-                value={formData.model}
-                onChange={(e) => setFormData({ ...formData, model: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="form-row">
-            <div className="form-group half">
-              <label>Approx. Weight (kg)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="e.g. 2.1"
-                value={formData.weight}
-                onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
-              />
-            </div>
-            <div className="form-group half">
-              <label>Quantity</label>
-              <input
-                type="number"
-                min="1"
-                value={formData.quantity}
-                onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label>Description & Visible Damage Notes</label>
-            <textarea
-              rows="3"
-              placeholder="Mention cracks, missing accessories, or screen condition..."
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-            />
-          </div>
-        </div>
-
-        <div className="form-section">
-          <h3>2. Photos from each side</h3>
-          <p className="section-note">
-            Submit front, rear, and close-up views. Avoid dark or blurred photographs.
-          </p>
-
-          <div className="angles-grid">
-            {ANGLES.map((angle) => {
-              const file = images[angle.id];
-              return (
-                <label
-                  key={angle.id}
-                  className={`angle-box ${angle.required ? "required" : ""} ${file ? "has-file" : ""}`}
-                >
-                  {previews[angle.id] && <img className="angle-preview" src={previews[angle.id]} alt="" />}
-                  {file && (
-                    <button
-                      type="button"
-                      className="angle-clear"
-                      onClick={(e) => clearImage(angle.id, e)}
-                      aria-label={`Remove ${angle.id} view photo`}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
-                  <Camera size={24} aria-hidden="true" />
-                  <span className="angle-title">{angle.title}</span>
-                  {file
-                    ? <span className="file-name">{file.name}</span>
-                    : <span className="angle-hint">{angle.required ? "Required · tap to add" : "Tap to add"}</span>}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    key={`${angle.id}-${fileInputKey}-${file ? "set" : "empty"}`}
-                    aria-label={`${angle.id} view photo`}
-                    onChange={(e) => handleImageChange(angle.id, e)}
-                  />
+          <fieldset className="form-section" style={{ border: "none", padding: 0, margin: 0 }}>
+            <legend className="form-section-title">What are you recycling?</legend>
+            <div className="choice-grid" role="radiogroup" aria-label="Category">
+              {CATEGORY_CHOICES.map((c) => (
+                <label key={c.id || "other"} className="choice">
+                  <input type="radio" name="item_category" value={c.id}
+                    checked={formData.item_category === c.id} onChange={set("item_category")} />
+                  <span>
+                    <span className="choice-title">{c.label}</span>
+                    <span className="choice-hint">{c.hint}</span>
+                  </span>
                 </label>
-              );
-            })}
+              ))}
+            </div>
+            <p className="field-hint">
+              Batteries on their own aren't collected here.{" "}
+              {onNavigateMap
+                ? <button type="button" className="link-btn" onClick={onNavigateMap}>Find a drop-off point</button>
+                : "Take them to a drop-off point."}
+            </p>
+          </fieldset>
+
+          <div className="form-section">
+            <h3 className="form-section-title">About the item</h3>
+            <Field id="sub-item_name" label="Item name" required error={errors.item_name}>
+              <input className="form-input" type="text" autoComplete="off" placeholder="Dell Inspiron 15"
+                value={formData.item_name} onChange={set("item_name")} {...bind("item_name")} />
+            </Field>
+            <div className="form-row">
+              <Field id="sub-brand" label="Brand" optional>
+                <input className="form-input" type="text" placeholder="Dell" value={formData.brand} onChange={set("brand")} />
+              </Field>
+              <Field id="sub-model" label="Model" optional>
+                <input className="form-input" type="text" placeholder="5570" value={formData.model} onChange={set("model")} />
+              </Field>
+            </div>
+
+            <fieldset className="choice-group" style={{ border: "none", padding: 0, margin: 0 }}>
+              <legend className="field-label">Condition</legend>
+              <div className="choice-grid">
+                {CONDITIONS.map((c) => (
+                  <label key={c.id} className="choice">
+                    <input type="radio" name="condition" value={c.id}
+                      checked={formData.condition === c.id} onChange={set("condition")} />
+                    <span>
+                      <span className="choice-title">{c.label}</span>
+                      <span className="choice-hint">{c.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="form-row">
+              <Field id="sub-weight" label="Weight (kg)" optional error={errors.weight}
+                hint="Some organisations price by weight. A phone is about 0.2 kg.">
+                <input className="form-input" type="number" inputMode="decimal" step="0.01" min="0.01" placeholder="2.1"
+                  value={formData.weight} onChange={set("weight")} {...bind("weight")} />
+              </Field>
+              <Field id="sub-quantity" label="Quantity" required error={errors.quantity}>
+                <input className="form-input" type="number" inputMode="numeric" min="1" max="1000"
+                  value={formData.quantity} onChange={set("quantity")} {...bind("quantity")} />
+              </Field>
+            </div>
+
+            <Field id="sub-description" label="Damage and missing parts" optional
+              hint="Cracks, missing chargers or batteries, screen problems.">
+              <textarea className="form-textarea" rows={3} value={formData.description} onChange={set("description")} />
+            </Field>
           </div>
 
-          <button type="submit" className="primary-btn submit-btn" disabled={loading}>
-            {loading
-              ? "Uploading and assessing..."
-              : pendingItemId
-                ? "Retry Photo Upload & Assessment"
-                : "Submit for Provisional Assessment"}
-          </button>
-        </div>
-      </form>
+          <fieldset className="form-section" style={{ border: "none", padding: 0, margin: 0 }}
+            aria-describedby={photoError ? "photo-error" : "photo-hint"}>
+            <legend className="form-section-title">Photos</legend>
+            <p id="photo-hint" className="field-hint">
+              The front photo is required. More angles give a more accurate assessment. Use good light and avoid blur.
+            </p>
+            <ul className="angles-grid" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {ANGLES.map((angle) => {
+                const file = images[angle.id];
+                const bad = angle.required && photoError && !file;
+                return (
+                  <li key={angle.id} className="angle-slot">
+                    <label className={`angle-box ${file ? "filled" : ""} ${bad ? "has-error" : ""}`}>
+                      {previews[angle.id]
+                        ? <img src={previews[angle.id]} alt={`${angle.title} photo preview`} />
+                        : (
+                          <>
+                            <Camera size={24} aria-hidden="true" />
+                            <span className="angle-name">{angle.title}</span>
+                            <span className="angle-req">{angle.required ? "Required" : "Optional"}</span>
+                          </>
+                        )}
+                      <input
+                        id={`photo-${angle.id}`}
+                        type="file"
+                        accept="image/*"
+                        key={`${angle.id}-${fileInputKey}-${file ? "set" : "empty"}`}
+                        aria-label={`${file ? "Replace" : "Add"} ${angle.title.toLowerCase()} photo${angle.required ? " (required)" : ""}`}
+                        aria-invalid={bad || undefined}
+                        onChange={(e) => handleImageChange(angle.id, e)}
+                      />
+                    </label>
+                    {file && (
+                      <IconButton className="angle-actions-btn" wrapClassName="angle-actions" label={`Remove ${angle.title.toLowerCase()} photo`}
+                        icon={X} onClick={() => clearImage(angle.id)} tooltipSide="left" />
+                    )}
+                    <p className="angle-caption">{file ? file.name : angle.title}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            {photoError && <p id="photo-error" className="field-error" role="alert">{photoError}</p>}
+          </fieldset>
+
+          <div className="form-actions">
+            <Button type="submit" busy={loading} busyLabel="Uploading and assessing…">
+              {pendingItemId ? "Retry photo upload" : "Submit for assessment"}
+            </Button>
+          </div>
+        </form>
+
+        <aside className="form-aside" aria-labelledby="aside-title">
+          <div className="panel panel-muted stack-2">
+            <h2 id="aside-title" className="section-title">What happens next</h2>
+            <ol className="aside-list">
+              <li>The AI estimates the category and condition from your photos.</li>
+              <li>Verified organisations send provisional offers.</li>
+              <li>You choose an offer and request a pickup.</li>
+              <li>A collector inspects the item and confirms the final offer.</li>
+            </ol>
+            <p className="small muted">Valuations are provisional until physical inspection.</p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

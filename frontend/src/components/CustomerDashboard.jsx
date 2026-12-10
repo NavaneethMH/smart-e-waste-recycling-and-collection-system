@@ -3,7 +3,7 @@ import {
   fetchMyItems, fetchItemDetails, fetchItemOffers,
   selectOffer, scheduleCollection, customerDecision
 } from "../services/api";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Check, X } from "lucide-react";
 import {
   fmtMoney, fmtDate, fmtDateTime, humanize, StatusBadge, Button, IconButton, Dialog, ConfirmDialog,
   friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field, useFieldValidation,
@@ -45,7 +45,9 @@ function ItemProgress({ status, paymentStatus, handoverStatus }) {
         return (
           <li key={label} className={`progress-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
             <span className="progress-dot" aria-hidden="true">
-              {state === "done" ? "✓" : state === "halted" ? "✕" : state === "current" ? "" : i + 1}
+              {state === "done" ? <Check size={14} strokeWidth={2.5} />
+                : state === "halted" ? <X size={14} strokeWidth={2.5} />
+                : state === "current" ? null : i + 1}
             </span>
             <span className="progress-label">
               {state === "halted" ? halted : label}

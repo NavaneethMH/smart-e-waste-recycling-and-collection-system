@@ -31,28 +31,35 @@
   --color-danger-text:   #962219;
   --color-danger-bg:     #FBE9E6;
   --color-danger-line:   #EBB7B0;
-  --color-info:          #24569E;
-  --color-info-text:     #1F4B8A;
-  --color-info-bg:       #E8EFF9;
-  --color-info-line:     #B5C9E6;
-  --color-violet-text:   #563A94;
-  --color-violet-bg:     #F0EBF8;
-  --color-violet-line:   #CDBFE6;
-  --color-teal-text:     #0E5E62;
-  --color-teal-bg:       #E2F1F0;
-  --color-teal-line:     #A6D0CD;
+  /* Four status roles only: neutral, progress (green tint), attention (amber),
+     failed (red); "done" uses the accent glow. Older info/teal/violet names
+     are aliases so nothing references a fifth hue. */
+  --color-progress-text: var(--color-eco-text);
+  --color-progress-bg:   var(--color-eco-dim);
+  --color-progress-line: var(--color-eco-line);
+  --color-info:          var(--color-eco-text);
+  --color-info-text:     var(--color-progress-text);
+  --color-info-bg:       var(--color-progress-bg);
+  --color-info-line:     var(--color-progress-line);
+  --color-violet-text:   var(--color-amber-text);
+  --color-violet-bg:     var(--color-amber-bg);
+  --color-violet-line:   var(--color-amber-line);
+  --color-teal-text:     var(--color-progress-text);
+  --color-teal-bg:       var(--color-progress-bg);
+  --color-teal-line:     var(--color-progress-line);
   --color-neutral-bg:    #EEF0EC;
   --color-neutral-line:  #CCD2CB;
 
   --color-text-primary:  #17201B;
   --color-text-secondary:#545E58;
   --color-text-tertiary: #78817B;
-  --color-border-focus:  #24569E;
+  --color-border-focus:  #1D6B4C;
+  --color-hairline:      rgba(23, 32, 27, 0.08);
 
   --color-verified:      #1D6B4C;
   --color-pending:       #8A5A00;
   --color-suspended:     #A8281E;
-  --color-review:        #563A94;
+  --color-review:        #8A5A00;
 
   /* ── Typography ──────────────────────────────────────────── */
   /* Three weights only (400 / 500 / 600); nothing renders below 12px */
@@ -86,10 +93,10 @@
   --space-12: 48px;
 
   /* ── Radii: controls are tight, panels slightly softer ───── */
-  --radius-sm:  3px;
-  --radius-md:  4px;
-  --radius-lg:  6px;
-  --radius-xl:  8px;
+  --radius-sm:  6px;   /* tags, badges */
+  --radius-md:  8px;   /* inputs, buttons */
+  --radius-lg:  12px;  /* cards */
+  --radius-xl:  16px;  /* panels, modals */
   --radius-pill:9999px;
 
   /* ── Elevation: only things that float get a shadow ──────── */
@@ -104,12 +111,12 @@
   --motion-200: 200ms;
   --motion-300: 300ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0); /* exits only */
   --transition-fast:   var(--motion-100) var(--ease-out);
   --transition-normal: var(--motion-200) var(--ease-out);
 
   /* ── Hit targets (WCAG 2.2 AA) and viewports ─────────────── */
-  --hit: 44px;
+  --hit: 40px;          /* desktop; 44px below 768px (see media query) */
   --vp-narrow: 375px;
   --vp-medium: 768px;
   --vp-wide: 1280px;
@@ -134,6 +141,10 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+@media (max-width: 767.98px) {
+  :root { --hit: 44px; }
 }
 
 /* ── Reset ──────────────────────────────────────────────────── */
@@ -163,7 +174,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 p { margin: 0; }
-a { color: var(--color-info); text-decoration: underline; text-underline-offset: 2px; }
+a { color: var(--color-eco-text); text-decoration: underline; text-underline-offset: 2px; }
 a:hover { text-decoration: underline; }
 
 button {

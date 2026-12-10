@@ -88,8 +88,8 @@ function OverviewTab({ profile, offers, payouts, loaded, onNavigate }) {
         loading={!loaded}
         items={[
           { label: "Open offers", value: activeOffers, note: "Waiting for a customer to choose" },
-          { label: "Offers won", value: won.length },
-          { label: "Pickups in progress", value: pendingPickups },
+          { label: "Offers won", value: won.length, note: `Of ${offers.length} offers made` },
+          { label: "Pickups in progress", value: pendingPickups, note: needsCollector ? `${needsCollector} still need a collector` : undefined },
           { label: "Value of won offers", value: fmt(totalRevenue), note: "Final amounts agreed so far" },
         ]}
       />

@@ -34,7 +34,7 @@ function linksFor(role) {
       { tab: "admin-items", label: "Submissions" },
       { tab: "admin-logistics", label: "Logistics" },
       { tab: "admin-orgs", label: "Organisations" },
-      { tab: "map", label: "Map" },
+      { tab: "map", label: "Drop-off points" },
     ];
   }
   return [];

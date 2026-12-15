@@ -291,7 +291,7 @@ function ItemsSubTab({ items, loaded }) {
     <section className="section" aria-labelledby="items-title">
       <div className="section-head">
         <div>
-          <h2 id="items-title" className="section-title">Submissions</h2>
+          <h2 id="items-title" className="visually-hidden">Submissions</h2>
           <p className="section-desc">Every item customers have submitted, across all organisations.</p>
         </div>
       </div>

@@ -34,8 +34,43 @@ const STEPS = [
 
 const FIRST_FIELD = { login: "auth-f10", customer: "auth-f8", organization: "auth-f1" };
 
-// Same phone, drawn flat: shown while the 3D scene loads, without WebGL, and for reduced motion
-function DeviceStill() {
+const DEVICES = [{ id: "phone", label: "Phone" }, { id: "laptop", label: "Laptop" }];
+
+function LaptopStill() {
+  const layers = [
+    { y: 342, fill: "#566163", label: "base" },
+    { y: 290, fill: "#4C5557", label: "battery" },
+    { y: 238, fill: "#1D6B4C", label: "board" },
+    { y: 186, fill: "#B9C0C1", label: "deck" },
+  ];
+  return (
+    <svg className="device-still" viewBox="0 0 480 420" aria-hidden="true">
+      {layers.map(({ y, fill, label }) => (
+        <g key={label} transform={`translate(146 ${y}) skewX(-30)`}>
+          <rect width="230" height="66" rx="6" fill={fill} stroke="#B9C0C1" strokeWidth="1.5" />
+          {label === "battery" && <rect x="24" y="28" width="182" height="28" rx="3" fill="#B9C0C1" />}
+          {label === "board" && (
+            <>
+              <path d="M12 14H70L80 24H216M12 50H90L100 40H216" stroke="#E0A27C" strokeWidth="2" fill="none" />
+              <rect x="96" y="20" width="34" height="26" rx="2" fill="#1C2123" />
+            </>
+          )}
+          {label === "deck" && (
+            <>
+              <rect x="16" y="8" width="198" height="30" rx="2" fill="#2B3032" />
+              <rect x="86" y="44" width="58" height="16" rx="2" fill="#566163" />
+            </>
+          )}
+        </g>
+      ))}
+      <rect x="146" y="22" width="230" height="146" rx="8" fill="#1A2124" stroke="#B9C0C1" strokeWidth="5" />
+    </svg>
+  );
+}
+
+// Same device, drawn flat: shown while the 3D scene loads, without WebGL, and for reduced motion
+function DeviceStill({ device = "phone" }) {
+  if (device === "laptop") return <LaptopStill />;
   const layers = [
     { x: 40, fill: "#B8734A", label: "cover" },
     { x: 112, fill: "#4C5557", label: "battery" },
@@ -89,6 +124,19 @@ function Materials() {
   const [category, setCategory] = useState(CATEGORIES[0].id);
   const mix = TYPICAL_COMPOSITION[category];
   const chosen = CATEGORIES.find((c) => c.id === category);
+  const barRef = useRef(null);
+  const [seen, setSeen] = useState(false);
+
+  // The bar fills the first time it comes into view
+  useEffect(() => {
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setSeen(true);
+      watch.disconnect();
+    }, { threshold: 0.4 });
+    watch.observe(barRef.current);
+    return () => watch.disconnect();
+  }, []);
 
   return (
     <section className="landing-section materials" aria-labelledby="materials-title">
@@ -107,7 +155,7 @@ function Materials() {
         ))}
       </fieldset>
 
-      <div className="material-bar" aria-hidden="true">
+      <div ref={barRef} className={`material-bar ${seen ? "seen" : ""}`} aria-hidden="true">
         {MATERIALS.map((m) => (
           <span key={m} className={`material-fill material-${m.toLowerCase()}`} style={{ flexGrow: mix[m] }} />
         ))}
@@ -147,6 +195,7 @@ export default function LandingPage({ access, onOpenAccess, onLoginSuccess }) {
   const markersRef = useRef([]);
   const stageRef = useRef(0);
   const [step, setStep] = useState(0);
+  const [device, setDevice] = useState("phone");
 
   useScrollFrame(() => {
     const bench = benchRef.current;
@@ -222,13 +271,22 @@ export default function LandingPage({ access, onOpenAccess, onLoginSuccess }) {
 
           <div className="bench-stage" ref={stageBoxRef}>
             {show3D ? (
-              <Suspense fallback={<DeviceStill />}>
-                <DeviceScene stageRef={stageRef} onFail={() => setCan3D(false)} />
+              <Suspense fallback={<DeviceStill device={device} />}>
+                <DeviceScene stageRef={stageRef} device={device} onFail={() => setCan3D(false)} />
               </Suspense>
             ) : (
-              <DeviceStill />
+              <DeviceStill device={device} />
             )}
-            {show3D && <p className={`bench-hint ${step === 0 ? "" : "gone"}`} aria-hidden="true">Drag to turn the phone</p>}
+            <fieldset className="device-pick">
+              <legend className="visually-hidden">Device to take apart</legend>
+              {DEVICES.map((d) => (
+                <label key={d.id}>
+                  <input type="radio" name="bench-device" value={d.id} checked={device === d.id} onChange={() => setDevice(d.id)} />
+                  <span>{d.label}</span>
+                </label>
+              ))}
+            </fieldset>
+            {show3D && <p className={`bench-hint ${step === 0 ? "" : "gone"}`} aria-hidden="true">Drag to turn the {device}</p>}
           </div>
         </div>
       </section>

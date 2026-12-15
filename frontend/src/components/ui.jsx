@@ -1,7 +1,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState
 } from "react";
-import { Check, X } from "lucide-react";
+import { Check, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { CountUp, scrollBehavior } from "./motion";
 
 /* ============================================================
@@ -16,6 +16,9 @@ export const fmtDate = (s) =>
   s ? new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 export const fmtDateTime = (s) =>
   s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+/** Review notes without the processing log the server puts in front of them. */
+export const readableNote = (note) =>
+  String(note || "").replace(/AI inference on \d+ images?\.\s*/i, "").replace(/Outcome: \w+\.\s*/i, "").trim();
 export const humanize = (s) =>
   String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -162,6 +165,14 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, 
   );
 }
 
+/* ── One icon per message tone, so colour never carries it alone ─ */
+const TONE_ICONS = { success: CircleCheck, info: Info, warning: TriangleAlert, error: TriangleAlert };
+
+export function ToneIcon({ tone }) {
+  const Icon = TONE_ICONS[tone] || Info;
+  return <Icon size={20} className="tone-icon" aria-hidden="true" />;
+}
+
 /* ── Errors: plain message, recovery step, copyable details ──── */
 export function friendlyError(err, fallback = "Something went wrong.") {
   const raw = err?.message || String(err || "");
@@ -181,6 +192,7 @@ export function ErrorBanner({ message, details, onRetry, retryLabel = "Try again
   if (!message) return null;
   return (
     <div className="banner banner-error" role="alert">
+      <ToneIcon tone="error" />
       <p className="banner-text">{message}</p>
       <div className="banner-actions">
         {onRetry && <button type="button" className="secondary-btn btn-sm" onClick={onRetry}>{retryLabel}</button>}
@@ -295,7 +307,8 @@ export function ToastProvider({ children }) {
       <div className="toast-region" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.tone}`}>
-            <span>{t.message}</span>
+            <ToneIcon tone={t.tone} />
+            <span className="toast-text">{t.message}</span>
             <button type="button" className="toast-close" aria-label="Dismiss notification"
               onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
               <X size={16} aria-hidden="true" />

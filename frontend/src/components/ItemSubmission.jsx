@@ -3,7 +3,7 @@ import { apiRequest, apiFormRequest } from "../services/api";
 import { Camera, X } from "lucide-react";
 import {
   Button, IconButton, Field, useFieldValidation, focusField, friendlyError, ErrorBanner,
-  PageHeader, fmtMoney, useToast, StatusBadge, humanize
+  PageHeader, fmtMoney, useToast, StatusBadge, ToneIcon, readableNote, humanize
 } from "./ui";
 import { CATEGORIES, categoryLabel } from "../lib/impact";
 import { CountUp } from "./motion";
@@ -178,6 +178,7 @@ export default function ItemSubmission({ onItemSubmitted, onNavigateMap }) {
 
       {result && (
         <section id="submit-result" tabIndex={-1} className={`banner ${result.success ? "banner-success" : "banner-error"}`} aria-live="polite">
+          <ToneIcon tone={result.success ? "success" : "error"} />
           <div className="banner-text stack-2">
             {result.success ? (
               <>
@@ -204,7 +205,7 @@ export default function ItemSubmission({ onItemSubmitted, onNavigateMap }) {
                 )}
                 <span><StatusBadge status="estimate" label="AI estimate" /> A collector confirms the condition at pickup.</span>
                 {result.assessment.manual_review_required && (
-                  <span>Flagged for manual review: {result.assessment.review_notes}</span>
+                  <span>Flagged for manual review. {readableNote(result.assessment.review_notes)}</span>
                 )}
               </>
             ) : (
@@ -230,6 +231,7 @@ export default function ItemSubmission({ onItemSubmitted, onNavigateMap }) {
 
           {draftRestored && (
             <div className="banner banner-info draft-note">
+              <ToneIcon tone="info" />
               <p className="banner-text">Draft restored from your last visit. Photos are not saved, so add them again.</p>
               <button type="button" className="ghost-btn btn-sm" onClick={discardDraft}>Discard draft</button>
             </div>

@@ -236,6 +236,7 @@ export default function CollectorDashboard() {
   const [inspectionTask, setInspectionTask] = useState(null);
   const [handoverTask, setHandoverTask] = useState(null);
   const [statusUpdating, setStatusUpdating] = useState(null);
+  const [changed, setChanged] = useState(null); // the row to point out after an update
   const [stage, setStage] = useState("all");
   const [search, setSearch] = useState("");
 
@@ -262,10 +263,12 @@ export default function CollectorDashboard() {
   const handleStatusUpdate = async (task) => {
     const next = NEXT_STEP[task.status];
     setStatusUpdating(task.request_id);
+    setChanged(null);
     setError(null);
     try {
       await updateTaskStatus(task.request_id, next.status);
       setTasks((prev) => prev.map((t) => t.request_id === task.request_id ? { ...t, status: next.status } : t));
+      setChanged(task.request_id);
       toast(`${next.done}: ${task.item_name}.`);
     } catch (err) {
       setError(friendlyError(err, "We couldn't update the pickup status."));
@@ -347,7 +350,7 @@ export default function CollectorDashboard() {
             const next = NEXT_STEP[task.status];
             const s = stageOf(task);
             return (
-              <tr key={task.request_id}>
+              <tr key={task.request_id} className={changed === task.request_id ? "row-changed" : ""}>
                 <td>
                   <span className="cell-primary">{task.item_name}</span>
                   <span className="cell-sub">{categoryLabel(task.item_category)}{task.requested_at ? `, requested ${fmtDateTime(task.requested_at)}` : ""}</span>

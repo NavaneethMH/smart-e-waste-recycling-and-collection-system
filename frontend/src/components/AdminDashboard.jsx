@@ -9,28 +9,56 @@ import { RefreshCw } from "lucide-react";
 import {
   fmtMoney as fmt, fmtDate, humanize, StatusBadge, Button, IconButton, Dialog, ConfirmDialog,
   friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field, useFieldValidation,
-  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, matchesSearch
+  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, BarChart, matchesSearch
 } from "./ui";
-import { CATEGORIES, categoryLabel, summariseImpact } from "../lib/impact";
+import { CATEGORIES, categoryLabel, summariseImpact, isCollected, isHandedOver, isRecycled } from "../lib/impact";
 import ImpactPanel from "./ImpactPanel";
+import { CountUp } from "./motion";
 
 const ROLE_LABELS = { customer: "Customer", collector: "Collector", admin: "Administrator", org_admin: "Organisation admin" };
 const OPEN_REQUEST = ["requested", "assigned", "in_transit", "arrived"];
 
 const clearBtn = (onClick) => <button type="button" className="secondary-btn" onClick={onClick}>Clear all filters</button>;
 
+/* ── How far items have travelled, counted from their records ── */
+function TraceabilityFlow({ items }) {
+  const stages = [
+    { label: "Submitted", count: items.length, note: "Entered by customers" },
+    { label: "Collected", count: items.filter(isCollected).length, note: "Inspected by a collector" },
+    { label: "Handed over", count: items.filter(isHandedOver).length, note: "Given to a recycling partner" },
+    { label: "Received", count: items.filter(isRecycled).length, note: "Confirmed by the partner" },
+  ];
+  const share = (n) => Math.round((n / items.length) * 100);
+  return (
+    <ol className="trace">
+      {stages.map((s, i) => (
+        <li key={s.label} className="trace-stage" style={{ "--i": i }}>
+          <span className="trace-count"><CountUp value={s.count} /></span>
+          <span className="trace-label">{s.label}</span>
+          <span className="trace-track" aria-hidden="true"><span style={{ width: `${share(s.count)}%` }} /></span>
+          <span className="trace-note">{s.note}{i > 0 && `, ${share(s.count)}% of submitted`}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /* ── Overview (Dashboard) ─────────────────────────────────── */
 function OverviewSubTab({ stats, items, orgs, requests, handovers, loaded, onNavigate }) {
   const summary = useMemo(() => summariseImpact(items), [items]);
+  const [groupBy, setGroupBy] = useState("status");
   // Grouped from the real item list: /admin/stats only counts four of the statuses
-  const byStatus = useMemo(() => {
+  const groups = useMemo(() => {
     const counts = {};
-    items.forEach((i) => { counts[i.status] = (counts[i.status] || 0) + 1; });
+    items.forEach((i) => {
+      const key = groupBy === "status" ? i.status : i.item_category || "";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const name = (key) => (groupBy === "status" ? humanize(key) : key ? categoryLabel(key) : "Not declared");
     return Object.entries(counts)
-      .map(([status, count]) => ({ label: humanize(status), count }))
-      .sort((a, b) => b.count - a.count);
-  }, [items]);
-  const maxStatus = Math.max(1, ...byStatus.map((s) => s.count));
+      .map(([key, count]) => ({ key, label: name(key), value: count, detail: `${Math.round((count / items.length) * 100)}% of all items` }))
+      .sort((a, b) => b.value - a.value);
+  }, [items, groupBy]);
 
   const pendingOrgs = orgs.filter((o) => o.verification_status === "pending_verification").length;
   const unassigned = requests.filter((r) => r.status === "requested" && !r.collector_id).length;
@@ -49,10 +77,24 @@ function OverviewSubTab({ stats, items, orgs, requests, handovers, loaded, onNav
         items={[
           { label: "Users", value: stats?.users?.total ?? "—", note: `${stats?.users?.customers ?? 0} customers, ${stats?.users?.collectors ?? 0} collectors` },
           { label: "Items submitted", value: stats?.items?.total ?? "—", note: `${stats?.items?.completed ?? 0} completed` },
-          { label: "Provisional value offered", value: fmt(stats?.financials?.total_provisional_value), note: "Sum of all provisional offers" },
-          { label: "Final value agreed", value: fmt(stats?.financials?.total_final_value), note: `${stats?.handovers_count ?? 0} partner handovers` },
+          { label: "Provisional value offered", value: Number(stats?.financials?.total_provisional_value || 0), format: fmt, note: "Sum of all provisional offers" },
+          { label: "Final value agreed", value: Number(stats?.financials?.total_final_value || 0), format: fmt, note: `${stats?.handovers_count ?? 0} partner handovers` },
         ]}
       />
+
+      <section className="section" aria-labelledby="trace-title">
+        <div className="section-head">
+          <div>
+            <h2 id="trace-title" className="section-title">From submission to recycler</h2>
+            <p className="section-desc">How many items have reached each recorded point of the chain.</p>
+          </div>
+        </div>
+        <div className="panel">
+          {!loaded ? <SkeletonBlock height={120} /> : items.length === 0
+            ? <p className="muted">No items yet. The chain fills in as customers submit items and collectors hand them over.</p>
+            : <TraceabilityFlow items={items} />}
+        </div>
+      </section>
 
       <div className="grid-2">
         <section className="section" aria-labelledby="admin-attention-title">
@@ -74,25 +116,21 @@ function OverviewSubTab({ stats, items, orgs, requests, handovers, loaded, onNav
         <section className="section" aria-labelledby="admin-status-title">
           <div className="section-head">
             <div>
-              <h2 id="admin-status-title" className="section-title">Items by status</h2>
-              <p className="section-desc">Where every submitted item is in its lifecycle.</p>
+              <h2 id="admin-status-title" className="section-title">Items by {groupBy}</h2>
+              <p className="section-desc">
+                {groupBy === "status" ? "Where every submitted item is in its lifecycle." : "What customers said they were handing in."}
+              </p>
+            </div>
+            <div className="seg-tabs" role="group" aria-label="Group items by">
+              <button type="button" className="seg-tab" aria-pressed={groupBy === "status"} onClick={() => setGroupBy("status")}>Status</button>
+              <button type="button" className="seg-tab" aria-pressed={groupBy === "category"} onClick={() => setGroupBy("category")}>Category</button>
             </div>
           </div>
           <div className="panel">
-            {!loaded ? <SkeletonBlock height={140} /> : byStatus.length === 0 ? (
+            {!loaded ? <SkeletonBlock height={140} /> : groups.length === 0 ? (
               <p className="muted">No items yet. Each status appears here once customers submit items.</p>
             ) : (
-              <ul className="bar-chart bar-chart-wide" aria-labelledby="admin-status-title" style={{ listStyle: "none", padding: 0 }}>
-                {byStatus.map((s) => (
-                  <li key={s.label} className="bar-row">
-                    <span>{s.label}</span>
-                    <span className="bar-track" aria-hidden="true">
-                      <span className="bar-fill" style={{ display: "block", width: `${(s.count / maxStatus) * 100}%` }} />
-                    </span>
-                    <span className="bar-value">{s.count}</span>
-                  </li>
-                ))}
-              </ul>
+              <BarChart key={groupBy} wide labelledBy="admin-status-title" items={groups} />
             )}
           </div>
         </section>

@@ -3,12 +3,13 @@ import {
   fetchMyItems, fetchItemDetails, fetchItemOffers,
   selectOffer, scheduleCollection, customerDecision
 } from "../services/api";
-import { RefreshCw, Check, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import {
   fmtMoney, fmtDate, fmtDateTime, humanize, StatusBadge, Button, IconButton, Dialog, ConfirmDialog,
   friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field, useFieldValidation,
-  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, matchesSearch
+  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, StepTrack, matchesSearch
 } from "./ui";
+import { CountUp } from "./motion";
 import {
   CATEGORIES, categoryLabel, summariseImpact, fmtKg,
   TYPICAL_COMPONENTS, ROUTES, routeFor
@@ -39,26 +40,36 @@ function ItemProgress({ status, paymentStatus, handoverStatus }) {
   const halted = HALTED_LABEL[status];
 
   return (
-    <ol className="progress-tracker" aria-label="Item progress">
-      {PROGRESS_STEPS.map((label, i) => {
+    <StepTrack
+      label="Item progress"
+      steps={PROGRESS_STEPS.map((label, i) => {
         const state = doneSteps[i] ? "done" : i === next ? (halted ? "halted" : "current") : "";
-        return (
-          <li key={label} className={`progress-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
-            <span className="progress-dot" aria-hidden="true">
-              {state === "done" ? <Check size={14} strokeWidth={2.5} />
-                : state === "halted" ? <X size={14} strokeWidth={2.5} />
-                : state === "current" ? null : i + 1}
-            </span>
-            <span className="progress-label">
-              {state === "halted" ? halted : label}
-              <span className="visually-hidden">
-                {state === "done" ? " (done)" : state === "current" ? " (next)" : state === "halted" ? " (stopped)" : ""}
-              </span>
-            </span>
-          </li>
-        );
+        return { label: state === "halted" ? halted : label, state };
       })}
-    </ol>
+    />
+  );
+}
+
+/* ── Pickup timeline, from the request's recorded status ───── */
+const PICKUP_STEPS = [
+  ["requested", "Requested"],
+  ["assigned", "Collector assigned"],
+  ["in_transit", "On the way"],
+  ["arrived", "Arrived"],
+  ["completed", "Completed"],
+];
+
+function PickupTimeline({ status }) {
+  if (status === "cancelled") {
+    return <StepTrack label="Pickup progress" steps={[{ label: "Requested", state: "done" }, { label: "Cancelled", state: "halted" }]} />;
+  }
+  const reached = PICKUP_STEPS.findIndex(([id]) => id === status);
+  if (reached < 0) return null;
+  return (
+    <StepTrack
+      label="Pickup progress"
+      steps={PICKUP_STEPS.map(([, label], i) => ({ label, state: i <= reached ? "done" : i === reached + 1 ? "current" : "" }))}
+    />
   );
 }
 
@@ -170,6 +181,13 @@ function Classification({ assessment, inspection, category }) {
 }
 
 /* ── Offer selection ───────────────────────────────────────── */
+function compareWithEstimate(amount, estimate) {
+  const diff = Number(amount) - Number(estimate);
+  if (!(Number(estimate) > 0) || !Number.isFinite(diff)) return "";
+  if (Math.abs(diff) < 0.01) return "Same as our estimate";
+  return `${fmt(Math.abs(diff))} ${diff > 0 ? "above" : "below"} our estimate`;
+}
+
 function OfferSelectionDialog({ item, onClose, onConfirm }) {
   const [offers, setOffers] = useState([]);
   const [referenceValuation, setReferenceValuation] = useState(null);
@@ -221,6 +239,9 @@ function OfferSelectionDialog({ item, onClose, onConfirm }) {
   };
 
   const chosen = offers.find((o) => o.id === selectedOfferId);
+  // Offers are sorted highest first
+  const highest = Number(offers[0]?.provisional_amount || 0);
+  const clearWinner = offers.length > 1 && highest > Number(offers[1].provisional_amount);
   const showSkeleton = loading;
 
   const footer = step === 1 ? (
@@ -260,7 +281,7 @@ function OfferSelectionDialog({ item, onClose, onConfirm }) {
           {referenceValuation && (
             <div className="panel panel-muted">
               <p className="small muted">Our estimate</p>
-              <p className="amount amount-lg">{fmt(referenceValuation.provisional_amount)}</p>
+              <p className="amount amount-lg"><CountUp value={Number(referenceValuation.provisional_amount)} format={fmt} /></p>
               <p className="small muted">
                 An estimate from your photos, not an offer. Compare it with the organisation offers below before you choose.
               </p>
@@ -277,7 +298,7 @@ function OfferSelectionDialog({ item, onClose, onConfirm }) {
                 title="No offers yet"
                 body="No organisation offers generated yet. This may be due to no eligible organisations, missing pricing rules, or pending verification. You can still request a pickup from your items list."
               />
-            ) : offers.map((offer) => (
+            ) : offers.map((offer, i) => (
               <label key={offer.id} className="offer">
                 <input
                   type="radio"
@@ -288,6 +309,7 @@ function OfferSelectionDialog({ item, onClose, onConfirm }) {
                 />
                 <span>
                   <span className="offer-org">{offer.organization_name}</span>
+                  {i === 0 && clearWinner && <span className="offer-flag">Highest offer</span>}
                   <span className="offer-meta">
                     {offer.organization_verification_status === "verified" ? "Verified organisation" : "Verification pending"}
                     {offer.is_conditional_estimate ? ". Conditional, subject to physical inspection" : ""}
@@ -295,6 +317,12 @@ function OfferSelectionDialog({ item, onClose, onConfirm }) {
                   {offer.conditions && <span className="offer-meta">Conditions: {offer.conditions}</span>}
                 </span>
                 <span className="offer-amount">{fmt(offer.provisional_amount)}</span>
+                <span className="offer-compare">
+                  <span className="offer-bar" aria-hidden="true">
+                    <span style={{ width: `${highest > 0 ? (Number(offer.provisional_amount) / highest) * 100 : 0}%`, "--i": Math.min(i, 6) }} />
+                  </span>
+                  <span className="offer-diff">{compareWithEstimate(offer.provisional_amount, referenceValuation?.provisional_amount)}</span>
+                </span>
               </label>
             ))}
             {pickError && <p id="offer-pick-error" className="field-error">{pickError}</p>}
@@ -455,6 +483,7 @@ function ItemDetailDialog({ itemId, onClose, onReload }) {
           {pickup && (
             <section className="stack-2" aria-labelledby="pickup-title">
               <h3 id="pickup-title" className="section-title">Pickup</h3>
+              <PickupTimeline status={pickup.status} />
               <dl className="detail-list">
                 <div><dt>Pickup status</dt><dd><StatusBadge status={pickup.status} /></dd></div>
                 <div><dt>Requested</dt><dd>{fmtDateTime(pickup.requested_at)}</dd></div>
@@ -706,7 +735,7 @@ export default function CustomerDashboard({ userId, onNavigateSubmit, onNavigate
           { label: "Submitted", value: summary.submitted, note: actionCount ? `${actionCount} need your action` : "All up to date" },
           { label: "Collected", value: summary.collected, note: "Picked up and inspected" },
           { label: "Recycled", value: summary.recycled, note: "Received by a recycler" },
-          { label: "Weight collected", value: fmtKg(summary.collectedKg), note: "Recorded on items" },
+          { label: "Weight collected", value: summary.collectedKg, format: fmtKg, note: "Recorded on items" },
         ]}
       />
 
@@ -735,6 +764,7 @@ export default function CustomerDashboard({ userId, onNavigateSubmit, onNavigate
         )}
 
         <TableFrame
+          className="table-cards"
           label="My submitted e-waste items"
           footer={!loading && items.length > 0 ? `Showing ${visible.length} of ${items.length} items` : null}
         >
@@ -776,10 +806,10 @@ export default function CustomerDashboard({ userId, onNavigateSubmit, onNavigate
                   <span className="cell-primary">{item.item_name}</span>
                   {(item.brand || item.model) && <span className="cell-sub">{[item.brand, item.model].filter(Boolean).join(" ")}</span>}
                 </td>
-                <td>{categoryLabel(item.item_category)}</td>
-                <td><StatusBadge status={item.status} /></td>
-                <td className="cell-sub" style={{ minWidth: 200 }}>{nextStepFor(item)}</td>
-                <td className="cell-date">{fmtDate(item.submitted_at)}</td>
+                <td data-label="Category">{categoryLabel(item.item_category)}</td>
+                <td data-label="Status"><StatusBadge status={item.status} /></td>
+                <td data-label="Next step" className="cell-wide"><span className="cell-sub">{nextStepFor(item)}</span></td>
+                <td data-label="Submitted" className="cell-date">{fmtDate(item.submitted_at)}</td>
                 <td>
                   <div className="cell-actions">
                     {item.status === "assessed" && (

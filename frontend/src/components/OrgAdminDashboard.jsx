@@ -9,7 +9,7 @@ import {
   fmtMoney as fmt, fmtDate, humanize, StatusBadge, Button, IconButton, Dialog,
   friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field,
   useFieldValidation, focusField, useToast, PageHeader, KpiStrip, ListToolbar,
-  TableFrame, matchesSearch
+  TableFrame, BarChart, matchesSearch
 } from "./ui";
 
 // Must match the AI model's categories (ml/inference.py): offers are matched on the predicted category.
@@ -47,7 +47,7 @@ const PICKUP_STAGES = [
 ];
 
 /* ── Overview (Dashboard) ─────────────────────────────────── */
-function OverviewTab({ profile, offers, payouts, loaded, onNavigate }) {
+function OverviewTab({ profile, offers, payouts, loaded, onNavigate, onOpenStage }) {
   const won = offers.filter((o) => o.offer_status === "selected");
   const activeOffers = offers.filter((o) => o.offer_status === "issued").length;
   const pendingPickups = offers.filter((o) => OPEN_PICKUP_STATUSES.includes(o.collection_status)).length;
@@ -61,7 +61,6 @@ function OverviewTab({ profile, offers, payouts, loaded, onNavigate }) {
   const sum = (rows) => rows.reduce((t, r) => t + Number(r.amount || 0), 0);
 
   const stageCounts = PICKUP_STAGES.map((s) => ({ ...s, count: won.filter((o) => pickupStage(o) === s.id).length }));
-  const maxStage = Math.max(1, ...stageCounts.map((s) => s.count));
 
   const attention = [
     needsCollector > 0 && {
@@ -90,7 +89,7 @@ function OverviewTab({ profile, offers, payouts, loaded, onNavigate }) {
           { label: "Open offers", value: activeOffers, note: "Waiting for a customer to choose" },
           { label: "Offers won", value: won.length, note: `Of ${offers.length} offers made` },
           { label: "Pickups in progress", value: pendingPickups, note: needsCollector ? `${needsCollector} still need a collector` : undefined },
-          { label: "Value of won offers", value: fmt(totalRevenue), note: "Final amounts agreed so far" },
+          { label: "Value of won offers", value: totalRevenue, format: fmt, note: "Final amounts agreed so far" },
         ]}
       />
 
@@ -117,24 +116,22 @@ function OverviewTab({ profile, offers, payouts, loaded, onNavigate }) {
           <div className="section-head">
             <div>
               <h2 id="pipeline-title" className="section-title">Pickups for won offers</h2>
-              <p className="section-desc">Where each item you have won stands right now.</p>
+              <p className="section-desc">Where each item you have won stands right now. Choose a stage to open it in dispatch.</p>
             </div>
           </div>
           <div className="panel">
             {!loaded ? <SkeletonBlock height={140} /> : won.length === 0 ? (
               <p className="muted">No won offers yet. When a customer chooses your offer, its pickup is tracked here.</p>
             ) : (
-              <ul className="bar-chart bar-chart-wide" aria-labelledby="pipeline-title" style={{ listStyle: "none", padding: 0 }}>
-                {stageCounts.map((s) => (
-                  <li key={s.id} className="bar-row">
-                    <span>{s.label}</span>
-                    <span className="bar-track" aria-hidden="true">
-                      <span className="bar-fill" style={{ display: "block", width: `${(s.count / maxStage) * 100}%` }} />
-                    </span>
-                    <span className="bar-value">{s.count}</span>
-                  </li>
-                ))}
-              </ul>
+              <BarChart
+                wide
+                labelledBy="pipeline-title"
+                onSelect={onOpenStage}
+                items={stageCounts.map((s) => ({
+                  key: s.id, label: s.label, value: s.count,
+                  detail: `${Math.round((s.count / won.length) * 100)}% of won offers`,
+                }))}
+              />
             )}
           </div>
         </section>
@@ -166,9 +163,9 @@ function OverviewTab({ profile, offers, payouts, loaded, onNavigate }) {
 /* ── Pricing rules (List / Index) ─────────────────────────── */
 const EMPTY_RULE = { item_category: "phones", condition: "good", base_rate: "", rate_unit: "per_item", margin_percentage: "0" };
 
-function AddRuleDialog({ onClose, onCreated }) {
+function AddRuleDialog({ preset, onClose, onCreated }) {
   const toast = useToast();
-  const [form, setForm] = useState(EMPTY_RULE);
+  const [form, setForm] = useState({ ...EMPTY_RULE, ...preset });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const { errors, bind, validateAll, clear } = useFieldValidation(form, {
@@ -262,8 +259,66 @@ function AddRuleDialog({ onClose, onCreated }) {
   );
 }
 
+/* ── Which category and condition pairs have an active rule ── */
+function RuleCoverage({ rules, canAdd, onAdd }) {
+  const active = rules.filter((r) => r.is_active !== false);
+  const ruleFor = (category, condition) => active.find((r) => r.item_category === category && r.condition === condition);
+  const total = RULE_CATEGORIES.length * CONDITIONS.length;
+  const covered = RULE_CATEGORIES.reduce((n, c) => n + CONDITIONS.filter((k) => ruleFor(c.id, k.id)).length, 0);
+
+  return (
+    <div className="panel stack-4">
+      <div>
+        <h3 id="coverage-title" className="section-title">What you make offers on</h3>
+        <p className="section-desc">
+          {covered === total
+            ? `You have a price for all ${total} combinations.`
+            : `You have a price for ${covered} of ${total} combinations. Items in the empty ones get no offer from you.`}
+        </p>
+      </div>
+      <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="coverage-title">
+        <table className="coverage">
+          <thead>
+            <tr>
+              <th scope="col"><span className="visually-hidden">Category</span></th>
+              {CONDITIONS.map((k) => <th key={k.id} scope="col">{k.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {RULE_CATEGORIES.map((c) => (
+              <tr key={c.id}>
+                <th scope="row">{c.label}</th>
+                {CONDITIONS.map((k) => {
+                  const rule = ruleFor(c.id, k.id);
+                  if (rule) {
+                    return (
+                      <td key={k.id} className="has-rule">
+                        {fmt(Number(rule.base_rate) * (1 + (parseFloat(rule.margin_percentage) || 0) / 100))}
+                        <span className="cell-sub">per {rule.rate_unit === "per_kg" ? "kg" : "item"}</span>
+                      </td>
+                    );
+                  }
+                  return (
+                    <td key={k.id}>
+                      {canAdd ? (
+                        <button type="button" className="coverage-add" onClick={() => onAdd({ item_category: c.id, condition: k.id })}>
+                          Add price<span className="visually-hidden"> for {c.label}, {k.label.toLowerCase()} condition</span>
+                        </button>
+                      ) : <span className="cell-sub">No price</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function PricingRulesTab({ profile, rules, loaded, onRuleCreated }) {
-  const [showAdd, setShowAdd] = useState(false);
+  const [adding, setAdding] = useState(null); // values to start the form with
   const [category, setCategory] = useState("all");
   const [showSuperseded, setShowSuperseded] = useState(false);
 
@@ -276,7 +331,7 @@ function PricingRulesTab({ profile, rules, loaded, onRuleCreated }) {
       || CONDITIONS.findIndex((c) => c.id === a.condition) - CONDITIONS.findIndex((c) => c.id === b.condition)
       || (b.version || 1) - (a.version || 1));
   const filtered = category !== "all";
-  const addButton = !isBlocked && <Button onClick={() => setShowAdd(true)}>Add a rule</Button>;
+  const addButton = !isBlocked && <Button onClick={() => setAdding({})}>Add a rule</Button>;
 
   return (
     <section className="section" aria-labelledby="rules-title">
@@ -296,6 +351,8 @@ function PricingRulesTab({ profile, rules, loaded, onRuleCreated }) {
           <p className="banner-text">Rules can be added once a platform admin verifies your organisation.</p>
         </div>
       )}
+
+      {loaded && <RuleCoverage rules={rules} canAdd={Boolean(profile) && !isBlocked} onAdd={setAdding} />}
 
       {rules.length > 0 && (
         <div className="list-toolbar">
@@ -367,7 +424,7 @@ function PricingRulesTab({ profile, rules, loaded, onRuleCreated }) {
         </tbody>
       </TableFrame>
 
-      {showAdd && <AddRuleDialog onClose={() => setShowAdd(false)} onCreated={onRuleCreated} />}
+      {adding && <AddRuleDialog preset={adding} onClose={() => setAdding(null)} onCreated={onRuleCreated} />}
     </section>
   );
 }
@@ -379,6 +436,13 @@ function IssuedOffersTab({ offers, loaded }) {
   const [sort, setSort] = useState("newest");
 
   const statuses = [...new Set(offers.map((o) => o.offer_status).filter(Boolean))];
+  const byCategory = [...new Set(offers.map((o) => o.item_category))]
+    .map((id) => {
+      const made = offers.filter((o) => o.item_category === id);
+      const won = made.filter((o) => o.offer_status === "selected").length;
+      return { key: String(id), label: ruleCategoryLabel(id), value: made.length, detail: `${won} of ${made.length} chosen by the customer` };
+    })
+    .sort((a, b) => b.value - a.value);
   const visible = offers
     .filter((o) => status === "all" || o.offer_status === status)
     .filter((o) => matchesSearch(search, o.item_name, o.item_category))
@@ -395,6 +459,13 @@ function IssuedOffersTab({ offers, loaded }) {
           <p className="section-desc">Every provisional offer your rules have made, and whether the customer chose it.</p>
         </div>
       </div>
+
+      {byCategory.length > 0 && (
+        <div className="panel stack-4">
+          <h3 id="offers-by-category" className="section-title">Offers made by category</h3>
+          <BarChart wide labelledBy="offers-by-category" items={byCategory} />
+        </div>
+      )}
 
       {offers.length > 0 && (
         <ListToolbar
@@ -454,13 +525,21 @@ function IssuedOffersTab({ offers, loaded }) {
 }
 
 /* ── Dispatch (List / Index) ──────────────────────────────── */
-function DispatchTab({ offers, employees, loaded, onAssigned }) {
+// Why a collector can't be assigned any more, by pickup status
+const ASSIGN_CLOSED = {
+  in_transit: "Collector already on the job",
+  arrived: "Collector already on the job",
+  completed: "Pickup finished",
+  cancelled: "Pickup cancelled",
+};
+
+function DispatchTab({ offers, employees, loaded, initialStage, onAssigned }) {
   const toast = useToast();
   const [selectedCollector, setSelectedCollector] = useState({});
   const [rowErrors, setRowErrors] = useState({});
   const [assigning, setAssigning] = useState(null);
   const [error, setError] = useState(null);
-  const [stage, setStage] = useState("needs_collector");
+  const [stage, setStage] = useState(initialStage);
   const [search, setSearch] = useState("");
 
   const wonOffers = offers.filter((o) => o.offer_status === "selected");
@@ -529,7 +608,7 @@ function DispatchTab({ offers, employees, loaded, onAssigned }) {
         <ListToolbar search={search} onSearch={setSearch} searchLabel="Search pickups" placeholder="Item, address or collector" />
       )}
 
-      <TableFrame label="Won contracts for dispatch" footer={loaded && wonOffers.length > 0 ? `Showing ${visible.length} of ${wonOffers.length} won offers` : null}>
+      <TableFrame className="table-cards" label="Won contracts for dispatch" footer={loaded && wonOffers.length > 0 ? `Showing ${visible.length} of ${wonOffers.length} won offers` : null}>
         <thead>
           <tr>
             <th scope="col">Item</th>
@@ -559,16 +638,16 @@ function DispatchTab({ offers, employees, loaded, onAssigned }) {
                   <span className="cell-primary">{o.item_name || "—"}</span>
                   {o.pickup_address && <span className="cell-sub">{o.pickup_address}</span>}
                 </td>
-                <td className="num"><span className="amount">{fmt(o.final_offer_amount ?? o.provisional_amount)}</span></td>
-                <td>
+                <td data-label="Amount" className="num"><span className="amount">{fmt(o.final_offer_amount ?? o.provisional_amount)}</span></td>
+                <td data-label="Pickup">
                   {o.collection_status
                     ? <StatusBadge status={o.collection_status} />
                     : <span className="cell-sub">Waiting for the customer to request a pickup</span>}
                   {o.collector_name && <span className="cell-sub">Collector: {o.collector_name}</span>}
                 </td>
-                <td>
+                <td data-label="Collector">
                   {!canAssign ? (
-                    <span className="cell-sub">{o.collection_status ? "Collector already on the job" : "Not yet requested"}</span>
+                    <span className="cell-sub">{ASSIGN_CLOSED[o.collection_status] || "Not yet requested"}</span>
                   ) : collectors.length === 0 ? (
                     <span className="cell-sub">Add a collector first</span>
                   ) : (
@@ -744,8 +823,8 @@ function PaymentsTab({ payouts, loaded, onPaid }) {
         label="Payments summary"
         loading={!loaded}
         items={[
-          { label: "Owed to customers", value: fmt(sum(owedCustomers)), note: `${owedCustomers.length} unpaid` },
-          { label: "Owed to collectors", value: fmt(sum(owedCollectors)), note: `${owedCollectors.length} unpaid` },
+          { label: "Owed to customers", value: sum(owedCustomers), format: fmt, note: `${owedCustomers.length} unpaid` },
+          { label: "Owed to collectors", value: sum(owedCollectors), format: fmt, note: `${owedCollectors.length} unpaid` },
         ]}
       />
 
@@ -933,11 +1012,13 @@ function AddCollectorDialog({ onClose, onAdded }) {
   );
 }
 
-function EmployeesTab({ employees, loaded, onEmployeeAdded }) {
+function EmployeesTab({ employees, offers, loaded, onEmployeeAdded }) {
   const [showAdd, setShowAdd] = useState(false);
   const [search, setSearch] = useState("");
   const visible = employees.filter((e) => matchesSearch(search, e.user?.full_name, e.user?.email, e.employee_code));
   const addButton = <Button onClick={() => setShowAdd(true)}>Add a collector</Button>;
+  const openPickups = (e) => offers.filter((o) =>
+    String(o.collector_id) === String(e.user_id) && OPEN_PICKUP_STATUSES.includes(o.collection_status)).length;
 
   return (
     <section className="section" aria-labelledby="collectors-title">
@@ -960,18 +1041,19 @@ function EmployeesTab({ employees, loaded, onEmployeeAdded }) {
             <th scope="col">Email</th>
             <th scope="col">Role</th>
             <th scope="col">Status</th>
+            <th scope="col" className="num">Open pickups</th>
             <th scope="col">Added</th>
           </tr>
         </thead>
         <tbody>
-          {!loaded && <SkeletonRows rows={3} cols={5} />}
+          {!loaded && <SkeletonRows rows={3} cols={6} />}
           {loaded && employees.length === 0 && (
-            <tr><td colSpan={5}>
+            <tr><td colSpan={6}>
               <EmptyState title="No collectors yet" body="Add your field staff so you can assign them pickups." action={addButton} />
             </td></tr>
           )}
           {loaded && employees.length > 0 && visible.length === 0 && (
-            <tr><td colSpan={5}>
+            <tr><td colSpan={6}>
               <EmptyState compact title="No collectors match" body="Try a shorter name or an email."
                 action={<button type="button" className="secondary-btn" onClick={() => setSearch("")}>Clear all filters</button>} />
             </td></tr>
@@ -985,6 +1067,7 @@ function EmployeesTab({ employees, loaded, onEmployeeAdded }) {
               <td>{e.user?.email ? <a href={`mailto:${e.user.email}`}>{e.user.email}</a> : "—"}</td>
               <td>{humanize(e.designation || e.user?.role || "—")}</td>
               <td><StatusBadge status={e.is_active ? "active" : "suspended"} label={e.is_active ? "Active" : "Inactive"} /></td>
+              <td className="num">{openPickups(e)}</td>
               <td className="cell-date">{fmtDate(e.created_at)}</td>
             </tr>
           ))}
@@ -1016,6 +1099,7 @@ export default function OrgAdminDashboard({ activeTab = "overview", onNavigate }
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
+  const [dispatchStage, setDispatchStage] = useState("needs_collector");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -1075,12 +1159,18 @@ export default function OrgAdminDashboard({ activeTab = "overview", onNavigate }
         </div>
       )}
 
-      {section === "overview"  && <OverviewTab profile={profile} offers={offers} payouts={payouts} loaded={loaded} onNavigate={onNavigate} />}
+      <div className="view-container page-enter" key={section}>
+      {section === "overview"  && (
+        <OverviewTab profile={profile} offers={offers} payouts={payouts} loaded={loaded}
+          onNavigate={onNavigate && ((to) => { setDispatchStage("needs_collector"); onNavigate(to); })}
+          onOpenStage={onNavigate && ((stage) => { setDispatchStage(stage); onNavigate("dispatch"); })} />
+      )}
       {section === "pricing"   && <PricingRulesTab profile={profile} rules={rules} loaded={loaded} onRuleCreated={loadAll} />}
       {section === "offers"    && <IssuedOffersTab offers={offers} loaded={loaded} />}
-      {section === "dispatch"  && <DispatchTab offers={offers} employees={employees} loaded={loaded} onAssigned={loadAll} />}
+      {section === "dispatch"  && <DispatchTab offers={offers} employees={employees} loaded={loaded} initialStage={dispatchStage} onAssigned={loadAll} />}
       {section === "payments"  && <PaymentsTab payouts={payouts} loaded={loaded} onPaid={loadAll} />}
-      {section === "employees" && <EmployeesTab employees={employees} loaded={loaded} onEmployeeAdded={loadAll} />}
+      {section === "employees" && <EmployeesTab employees={employees} offers={offers} loaded={loaded} onEmployeeAdded={loadAll} />}
+      </div>
     </div>
   );
 }

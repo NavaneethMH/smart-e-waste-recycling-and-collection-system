@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { Recycle, User } from "lucide-react";
 import { apiRequest, setAuthToken } from "../services/api";
 import { ErrorBanner, friendlyError } from "./ui";
 import TurnstileWidget, { TURNSTILE_SITEKEY } from "./TurnstileWidget";
@@ -32,9 +33,10 @@ const HEADINGS = {
   }
 };
 
-export default function AuthModal({ onLoginSuccess }) {
+// `initialMode` and `headingLevel` only change which form opens first and its heading tag
+export default function AuthModal({ onLoginSuccess, initialMode = "login", headingLevel: Heading = "h1" }) {
   // "login" | "customer" | "organization"
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState(initialMode);
   const [formData, setFormData] = useState(EMPTY_CUSTOMER);
   const [orgData, setOrgData] = useState(EMPTY_ORG);
   const [error, setError] = useState("");
@@ -105,7 +107,7 @@ export default function AuthModal({ onLoginSuccess }) {
   return (
     <div className="auth-card">
       <div className="auth-header">
-        <h1>{heading.title}</h1>
+        <Heading>{heading.title}</Heading>
         <p className="auth-subtitle">{heading.subtitle}</p>
       </div>
 
@@ -118,6 +120,7 @@ export default function AuthModal({ onLoginSuccess }) {
             className={isRegister ? "active" : ""}
             onClick={() => switchMode("customer")}
           >
+            <User size={18} aria-hidden="true" />
             Customer
           </button>
           <button
@@ -127,6 +130,7 @@ export default function AuthModal({ onLoginSuccess }) {
             className={isOrg ? "active" : ""}
             onClick={() => switchMode("organization")}
           >
+            <Recycle size={18} aria-hidden="true" />
             Organisation
           </button>
         </div>

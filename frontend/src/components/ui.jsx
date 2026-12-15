@@ -1,7 +1,8 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState
 } from "react";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { CountUp, scrollBehavior } from "./motion";
 
 /* ============================================================
    Shared UI primitives: one implementation of each pattern so
@@ -275,7 +276,7 @@ export function useFieldValidation(values, rules) {
 
 export function focusField(id) {
   const el = document.getElementById(id);
-  if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true }); }
+  if (el) { el.scrollIntoView({ block: "center", behavior: scrollBehavior() }); el.focus({ preventScroll: true }); }
 }
 
 /* ── Toasts: short confirmation of what just happened ────────── */
@@ -321,14 +322,19 @@ export function PageHeader({ title, description, actions }) {
   );
 }
 
-/* ── KPI strip: a ruled row of figures ───────────────────────── */
+/* ── KPI strip: a ruled row of figures. Numbers count up; pass
+   `format` for money or weight. Text values show as they are. ── */
 export function KpiStrip({ items, loading = false, label = "Summary" }) {
   return (
     <dl className="kpi-strip" aria-label={label}>
       {items.map((k) => (
         <div key={k.label} className="kpi">
           <dt className="kpi-label">{k.label}</dt>
-          <dd className="kpi-value">{loading ? <span className="skeleton skeleton-figure" /> : k.value}</dd>
+          <dd className="kpi-value">
+            {loading ? <span className="skeleton skeleton-figure" />
+              : typeof k.value === "number" ? <CountUp value={k.value} format={k.format} />
+              : k.value}
+          </dd>
           {k.note && <dd className="kpi-note">{k.note}</dd>}
         </div>
       ))}
@@ -367,15 +373,69 @@ export function ListToolbar({ search, onSearch, searchLabel = "Search", placehol
   );
 }
 
-/* ── Table frame (L1 surface + hairlines) ────────────────────── */
-export function TableFrame({ label, children, footer }) {
+/* ── Table frame (L1 surface + hairlines). "table-cards" stacks each
+   row into a card on phones, using the data-label on every cell. ── */
+export function TableFrame({ label, children, footer, className = "" }) {
   return (
-    <div className="table-frame">
+    <div className={`table-frame ${className}`}>
       <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
         <table className="data-table">{children}</table>
       </div>
       {footer && <div className="table-footer">{footer}</div>}
     </div>
+  );
+}
+
+/* ── Bar chart: one measure, compared by length. `detail` shows when
+   a row is pointed at; `onSelect` turns each row into a button. ── */
+export function BarChart({ items, format = String, labelledBy, wide = false, onSelect }) {
+  const max = Math.max(0, ...items.map((i) => i.value));
+  return (
+    <ul className={`bar-chart ${wide ? "bar-chart-wide" : ""}`} aria-labelledby={labelledBy}>
+      {items.map((item, i) => {
+        const row = (
+          <>
+            <span className="bar-label">{item.label}</span>
+            <span className="bar-track" aria-hidden="true">
+              <span className="bar-fill" style={{ width: `${max > 0 ? (item.value / max) * 100 : 0}%`, "--i": Math.min(i, 6) }} />
+            </span>
+            <span className="bar-value">{format(item.value)}</span>
+            {item.detail && <span className="bar-detail">{item.detail}</span>}
+          </>
+        );
+        return (
+          <li key={item.key}>
+            {onSelect
+              ? <button type="button" className="bar-row bar-row-btn" onClick={() => onSelect(item.key)}>{row}</button>
+              : <div className="bar-row">{row}</div>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ── Step tracker: steps are { label, state }, where state is
+   "done", "current", "halted" or "" for not reached yet ───────── */
+const STEP_WORDS = { done: " (done)", current: " (next)", halted: " (stopped)" };
+
+export function StepTrack({ label, steps }) {
+  return (
+    <ol className="progress-tracker" aria-label={label}>
+      {steps.map(({ label: name, state }, i) => (
+        <li key={name} className={`progress-step ${state}`} style={{ "--i": i }} aria-current={state === "current" ? "step" : undefined}>
+          <span className="progress-dot" aria-hidden="true">
+            {state === "done" ? <Check size={14} strokeWidth={2.5} />
+              : state === "halted" ? <X size={14} strokeWidth={2.5} />
+              : state === "current" ? null : i + 1}
+          </span>
+          <span className="progress-label">
+            {name}
+            <span className="visually-hidden">{STEP_WORDS[state] || ""}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

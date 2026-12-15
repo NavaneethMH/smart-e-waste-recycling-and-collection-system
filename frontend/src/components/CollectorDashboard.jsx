@@ -35,6 +35,25 @@ const STAGES = [
   { id: "done", label: "Done" },
 ];
 
+/* ── Where one task is on the way from doorstep to partner ──── */
+const TRACK = ["travel", "inspect", "waiting", "handover"];
+
+function StageTrack({ task }) {
+  if (task.item_status === "cancelled") return null;
+  const stage = stageOf(task);
+  const at = stage === "done" ? TRACK.length : TRACK.indexOf(stage);
+  return (
+    <span className="stage-track">
+      <span className="stage-segments" aria-hidden="true">
+        {TRACK.map((id, i) => <span key={id} className={i < at ? "done" : i === at ? "current" : ""} />)}
+      </span>
+      <span className="cell-sub">
+        {at === TRACK.length ? "All steps done" : `Step ${at + 1} of ${TRACK.length}: ${STAGES.find((s) => s.id === stage).label.toLowerCase()}`}
+      </span>
+    </span>
+  );
+}
+
 const CONDITIONS = [
   { id: "good", label: "Good", hint: "Intact and working" },
   { id: "mild", label: "Mild", hint: "Cosmetic damage, still works" },
@@ -289,6 +308,7 @@ export default function CollectorDashboard() {
       )}
 
       <TableFrame
+        className="table-cards"
         label="Assigned collection tasks"
         footer={loaded && tasks.length > 0 ? `Showing ${visible.length} of ${tasks.length} pickups` : null}
       >
@@ -332,19 +352,19 @@ export default function CollectorDashboard() {
                   <span className="cell-primary">{task.item_name}</span>
                   <span className="cell-sub">{categoryLabel(task.item_category)}{task.requested_at ? `, requested ${fmtDateTime(task.requested_at)}` : ""}</span>
                 </td>
-                <td>
+                <td data-label="Customer">
                   <span className="cell-primary">{task.customer_name || "—"}</span>
                   {task.customer_phone && <a className="cell-sub" href={`tel:${task.customer_phone}`}>{task.customer_phone}</a>}
                 </td>
-                <td style={{ minWidth: 180, maxWidth: 260 }}>{task.pickup_address}</td>
-                <td className="num">
+                <td data-label="Pickup address" className="cell-address">{task.pickup_address}</td>
+                <td data-label="Amount" className="num">
                   {task.final_offer_amount ? (
                     <><span className="amount">{fmt(task.final_offer_amount)}</span><span className="cell-sub">Final</span></>
                   ) : task.provisional_amount ? (
                     <><span className="amount">{fmt(task.provisional_amount)}</span><span className="cell-sub">Provisional</span></>
                   ) : "—"}
                 </td>
-                <td><StatusBadge status={task.status} /></td>
+                <td data-label="Status"><StatusBadge status={task.status} /><StageTrack task={task} /></td>
                 <td>
                   <div className="cell-actions">
                     {next && (

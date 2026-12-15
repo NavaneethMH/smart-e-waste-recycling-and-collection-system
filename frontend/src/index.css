@@ -56,6 +56,16 @@
   --color-border-focus:  #1D6B4C;
   --color-hairline:      rgba(23, 32, 27, 0.08);
 
+  /* Recovered metals: the bench, the navigation and circuit graphics.
+     Copper is for shapes on graphite; copper-light is the one that passes as text. */
+  --color-graphite:       #2B3032;
+  --color-graphite-raised:#3A4143;
+  --color-graphite-line:  #4C5557;
+  --color-copper:         #B8734A;
+  --color-copper-light:   #E0A27C;
+  --color-aluminium:      #B9C0C1;
+  --color-paper-on-dark:  #F2F3EF;
+
   --color-verified:      #1D6B4C;
   --color-pending:       #8A5A00;
   --color-suspended:     #A8281E;

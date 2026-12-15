@@ -6,6 +6,8 @@ import {
   PageHeader, fmtMoney, useToast, StatusBadge, humanize
 } from "./ui";
 import { CATEGORIES, categoryLabel } from "../lib/impact";
+import { CountUp } from "./motion";
+import AssessmentScan from "./AssessmentScan";
 
 // "" is accepted by the backend: no declared category, so the item goes to manual review
 const CATEGORY_CHOICES = [
@@ -180,12 +182,26 @@ export default function ItemSubmission({ onItemSubmitted, onNavigateMap }) {
             {result.success ? (
               <>
                 <strong>{result.itemName} was assessed.</strong>
-                <span>
-                  {categoryLabel(result.assessment.predicted_category)}, {humanize(result.assessment.visible_condition).toLowerCase()} condition
-                  {conf != null && <>, {(conf * 100).toFixed(0)}% AI confidence</>}.{" "}
-                  Our estimate is {fmtMoney(result.reference_valuation?.provisional_amount)} and{" "}
-                  {result.marketplace_offers.length} organisation offer(s) arrived.
-                </span>
+                <dl className="result-figures">
+                  <div><dt>Category</dt><dd>{categoryLabel(result.assessment.predicted_category)}</dd></div>
+                  <div><dt>Visible condition</dt><dd>{humanize(result.assessment.visible_condition) || "—"}</dd></div>
+                  <div>
+                    <dt>Our estimate</dt>
+                    <dd><CountUp value={Number(result.reference_valuation?.provisional_amount || 0)} format={fmtMoney} /></dd>
+                  </div>
+                  <div><dt>Organisation offers</dt><dd>{result.marketplace_offers.length}</dd></div>
+                </dl>
+                {conf != null && (
+                  <div className="confidence">
+                    <div className="confidence-row">
+                      <span>AI confidence</span>
+                      <span>{(conf * 100).toFixed(0)}%</span>
+                    </div>
+                    <div className="confidence-bar" aria-hidden="true">
+                      <div className={`confidence-fill ${conf < 0.6 ? "low" : ""}`} style={{ width: `${Math.round(conf * 100)}%` }} />
+                    </div>
+                  </div>
+                )}
                 <span><StatusBadge status="estimate" label="AI estimate" /> A collector confirms the condition at pickup.</span>
                 {result.assessment.manual_review_required && (
                   <span>Flagged for manual review: {result.assessment.review_notes}</span>
@@ -339,6 +355,13 @@ export default function ItemSubmission({ onItemSubmitted, onNavigateMap }) {
             </ul>
             {photoError && <p id="photo-error" className="field-error" role="alert">{photoError}</p>}
           </fieldset>
+
+          {loading && (
+            <AssessmentScan
+              saved={Boolean(pendingItemId)}
+              photos={ANGLES.filter((a) => previews[a.id]).map((a) => ({ id: a.id, url: previews[a.id] }))}
+            />
+          )}
 
           <div className="form-actions">
             <Button type="submit" busy={loading} busyLabel="Uploading and assessing…">

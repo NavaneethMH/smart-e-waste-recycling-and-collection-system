@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Recycle, LogOut, Menu, X } from "lucide-react";
 import { IconButton, humanize } from "./ui";
+import { scrollBehavior } from "./motion";
 
 // Destinations per role; the active section drives App's currentTab
 function linksFor(role) {
@@ -42,7 +43,7 @@ function linksFor(role) {
 
 const HOME_TAB = { customer: "dashboard", collector: "collector-tasks", org_admin: "org-overview", admin: "admin-overview" };
 
-export default function Navbar({ user, onLogout, currentTab, setCurrentTab: selectTab }) {
+export default function Navbar({ user, onLogout, onSignIn, currentTab, setCurrentTab: selectTab }) {
   const role = user?.role || "customer";
   const [menuOpen, setMenuOpen] = useState(false);
   // A different account (or signing out) starts with the menu closed
@@ -59,7 +60,10 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab: sele
         <button
           type="button"
           className="nav-brand"
-          onClick={() => setCurrentTab(HOME_TAB[role] || "dashboard")}
+          onClick={() => {
+            if (user) setCurrentTab(HOME_TAB[role] || "dashboard");
+            else window.scrollTo({ top: 0, behavior: scrollBehavior() });
+          }}
           aria-label="Smart E-Waste, go to home"
         >
           <Recycle className="nav-brand-icon" size={24} aria-hidden="true" />
@@ -108,6 +112,10 @@ export default function Navbar({ user, onLogout, currentTab, setCurrentTab: sele
               <IconButton label="Sign out" icon={LogOut} onClick={onLogout} tooltipSide="left" />
             </div>
           </div>
+        )}
+
+        {!user && (
+          <button type="button" className="nav-signin" onClick={onSignIn}>Sign in</button>
         )}
       </div>
     </nav>

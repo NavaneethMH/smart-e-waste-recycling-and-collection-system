@@ -1,5 +1,6 @@
 import React from "react";
-import { EmptyState, SkeletonBlock } from "./ui";
+import { BarChart, EmptyState, SkeletonBlock } from "./ui";
+import { CountUp } from "./motion";
 import { fmtKg, MATERIALS, CO2E_KG_PER_KG } from "../lib/impact";
 
 /* ── Environmental impact (recorded vs estimated) ──────────── */
@@ -9,7 +10,6 @@ export default function ImpactPanel({
   description = "Counts and weights come from your item records. Carbon and materials are estimates.",
   emptyBody = "Once a collector picks up one of your items, its recorded weight and estimated impact appear here.",
 }) {
-  const maxMaterial = Math.max(...MATERIALS.map((m) => summary.materials[m]), 0);
   const hasWeight = summary.collectedKg > 0;
   return (
     <section className="section" aria-labelledby="impact-title">
@@ -35,17 +35,17 @@ export default function ImpactPanel({
             <dl className="impact-figures">
               <div>
                 <dt>Weight collected <span className="provenance provenance-recorded">Recorded</span></dt>
-                <dd>{fmtKg(summary.collectedKg)}
+                <dd><CountUp value={summary.collectedKg} format={fmtKg} />
                   {summary.missingWeight > 0 && <span className="note">{summary.missingWeight === 1 ? "1 item has no recorded weight, so it's left out" : `${summary.missingWeight} items have no recorded weight, so they're left out`}</span>}
                 </dd>
               </div>
               <div>
                 <dt>Weight recycled <span className="provenance provenance-recorded">Recorded</span></dt>
-                <dd>{fmtKg(summary.recycledKg)}<span className="note">Received by a recycling partner</span></dd>
+                <dd><CountUp value={summary.recycledKg} format={fmtKg} /><span className="note">Received by a recycling partner</span></dd>
               </div>
               <div>
                 <dt>CO₂e avoided <span className="provenance provenance-estimate">Estimate</span></dt>
-                <dd>{fmtKg(summary.co2eKg)}<span className="note">Indicative, not certified</span></dd>
+                <dd><CountUp value={summary.co2eKg} format={fmtKg} /><span className="note">Indicative, not certified</span></dd>
               </div>
             </dl>
 
@@ -53,17 +53,16 @@ export default function ImpactPanel({
               <p className="small" id="materials-title">
                 Materials recoverable <span className="provenance provenance-estimate">Estimate</span>
               </p>
-              <ul className="bar-chart" aria-labelledby="materials-title" style={{ listStyle: "none", padding: 0 }}>
-                {MATERIALS.filter((m) => summary.materials[m] > 0).map((m) => (
-                  <li key={m} className="bar-row">
-                    <span>{m}</span>
-                    <span className="bar-track" aria-hidden="true">
-                      <span className="bar-fill" style={{ display: "block", width: `${(summary.materials[m] / maxMaterial) * 100}%` }} />
-                    </span>
-                    <span className="bar-value">{fmtKg(summary.materials[m])}</span>
-                  </li>
-                ))}
-              </ul>
+              <BarChart
+                labelledBy="materials-title"
+                format={fmtKg}
+                items={MATERIALS.filter((m) => summary.materials[m] > 0).map((m) => ({
+                  key: m,
+                  label: m,
+                  value: summary.materials[m],
+                  detail: `${Math.round((summary.materials[m] / summary.collectedKg) * 100)}% of the collected weight`,
+                }))}
+              />
             </div>
           </div>
         )}

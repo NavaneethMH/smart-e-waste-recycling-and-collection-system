@@ -7,7 +7,7 @@ import { RefreshCw } from "lucide-react";
 import {
   fmtMoney, fmtDate, fmtDateTime, humanize, StatusBadge, Button, IconButton, Dialog, ConfirmDialog,
   friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field, useFieldValidation,
-  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, StepTrack, matchesSearch
+  focusField, useToast, PageHeader, KpiStrip, ListToolbar, TableFrame, StepTrack, ToneIcon, readableNote, matchesSearch
 } from "./ui";
 import { CountUp } from "./motion";
 import {
@@ -165,7 +165,7 @@ function Classification({ assessment, inspection, category }) {
       {confirmed && inspection.inspection_findings && (
         <p className="small"><strong>Inspection notes:</strong> {inspection.inspection_findings}</p>
       )}
-      {!confirmed && assessment?.review_notes && <p className="small muted">{assessment.review_notes}</p>}
+      {!confirmed && readableNote(assessment?.review_notes) && <p className="small muted">{readableNote(assessment.review_notes)}</p>}
 
       {components.length > 0 && (
         <details className="method">
@@ -448,6 +448,7 @@ function ItemDetailDialog({ itemId, onClose, onReload }) {
 
           {awaitingDecision && detail.valuation?.final_offer_amount && (
             <div className="banner banner-info">
+              <ToneIcon tone="info" />
               <p className="banner-text">
                 A collector inspected your item and the final offer is{" "}
                 <strong>{fmt(detail.valuation.final_offer_amount)}</strong>. Accept it to agree the sale, or decline it.
@@ -457,6 +458,7 @@ function ItemDetailDialog({ itemId, onClose, onReload }) {
 
           {detail.purchase?.purchase_status === "completed" && (
             <div className="banner banner-success">
+              <ToneIcon tone="success" />
               <p className="banner-text">
                 Sale agreed at {fmt(detail.purchase.agreed_amount)}.{" "}
                 {detail.payment?.payment_status === "completed"

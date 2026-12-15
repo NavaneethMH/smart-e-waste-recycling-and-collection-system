@@ -9,7 +9,7 @@ import {
   fmtMoney as fmt, fmtDate, humanize, StatusBadge, Button, IconButton, Dialog,
   friendlyError, ErrorBanner, EmptyState, SkeletonRows, SkeletonBlock, Field,
   useFieldValidation, focusField, useToast, PageHeader, KpiStrip, ListToolbar,
-  TableFrame, BarChart, matchesSearch
+  TableFrame, BarChart, ToneIcon, matchesSearch
 } from "./ui";
 
 // Must match the AI model's categories (ml/inference.py): offers are matched on the predicted category.
@@ -337,7 +337,7 @@ function PricingRulesTab({ profile, rules, loaded, onRuleCreated }) {
     <section className="section" aria-labelledby="rules-title">
       <div className="section-head">
         <div>
-          <h2 id="rules-title" className="section-title">Pricing rules</h2>
+          <h2 id="rules-title" className="visually-hidden">Pricing rules</h2>
           <p className="section-desc">
             You make an offer automatically when an item&apos;s detected category and condition match an active rule.
             The margin is added on top of the base rate; customers only see the final amount.
@@ -348,6 +348,7 @@ function PricingRulesTab({ profile, rules, loaded, onRuleCreated }) {
 
       {isBlocked && (
         <div className="banner banner-warning" role="status">
+          <ToneIcon tone="warning" />
           <p className="banner-text">Rules can be added once a platform admin verifies your organisation.</p>
         </div>
       )}
@@ -455,7 +456,7 @@ function IssuedOffersTab({ offers, loaded }) {
     <section className="section" aria-labelledby="offers-title">
       <div className="section-head">
         <div>
-          <h2 id="offers-title" className="section-title">Issued offers</h2>
+          <h2 id="offers-title" className="visually-hidden">Issued offers</h2>
           <p className="section-desc">Every provisional offer your rules have made, and whether the customer chose it.</p>
         </div>
       </div>
@@ -538,6 +539,7 @@ function DispatchTab({ offers, employees, loaded, initialStage, onAssigned }) {
   const [selectedCollector, setSelectedCollector] = useState({});
   const [rowErrors, setRowErrors] = useState({});
   const [assigning, setAssigning] = useState(null);
+  const [changed, setChanged] = useState(null); // the row to point out after an update
   const [error, setError] = useState(null);
   const [stage, setStage] = useState(initialStage);
   const [search, setSearch] = useState("");
@@ -562,11 +564,13 @@ function DispatchTab({ offers, employees, loaded, initialStage, onAssigned }) {
       return;
     }
     setAssigning(o.id);
+    setChanged(null);
     setError(null);
     try {
       await assignCollector(o.collection_request_id, collectorUserId);
       const who = collectors.find((c) => String(c.user_id) === String(collectorUserId))?.user?.full_name || "the collector";
       toast(`Pickup of ${o.item_name || "the item"} assigned to ${who}.`);
+      setChanged(o.id);
       onAssigned();
     } catch (err) {
       setError(friendlyError(err, "We couldn't assign the collector."));
@@ -584,7 +588,7 @@ function DispatchTab({ offers, employees, loaded, initialStage, onAssigned }) {
     <section className="section" aria-labelledby="dispatch-title">
       <div className="section-head">
         <div>
-          <h2 id="dispatch-title" className="section-title">Dispatch</h2>
+          <h2 id="dispatch-title" className="visually-hidden">Dispatch</h2>
           <p className="section-desc">Assign a collector once the customer has asked for a pickup. You can reassign until the collector sets off.</p>
         </div>
       </div>
@@ -592,6 +596,7 @@ function DispatchTab({ offers, employees, loaded, initialStage, onAssigned }) {
       {error && <ErrorBanner message={error.message} details={error.details} onDismiss={() => setError(null)} />}
       {loaded && wonOffers.length > 0 && collectors.length === 0 && (
         <div className="banner banner-warning" role="status">
+          <ToneIcon tone="warning" />
           <p className="banner-text">You have no active collectors. Add one before assigning pickups.</p>
         </div>
       )}
@@ -633,7 +638,7 @@ function DispatchTab({ offers, employees, loaded, initialStage, onAssigned }) {
           {visible.map((o) => {
             const canAssign = o.collection_request_id && ["requested", "assigned"].includes(o.collection_status);
             return (
-              <tr key={o.id}>
+              <tr key={o.id} className={changed === o.id ? "row-changed" : ""}>
                 <td>
                   <span className="cell-primary">{o.item_name || "—"}</span>
                   {o.pickup_address && <span className="cell-sub">{o.pickup_address}</span>}
@@ -801,6 +806,7 @@ function PaymentsTab({ payouts, loaded, onPaid }) {
   const [show, setShow] = useState("unpaid");
   const [paying, setPaying] = useState(null);
   const [payingIncentive, setPayingIncentive] = useState(null);
+  const [changed, setChanged] = useState(null); // the row to point out after an update
   const { payments = [], incentives = [] } = payouts || {};
 
   const owedCustomers = payments.filter((p) => p.payment_status !== "completed");
@@ -814,7 +820,7 @@ function PaymentsTab({ payouts, loaded, onPaid }) {
     <section className="section" aria-labelledby="payments-title">
       <div className="section-head">
         <div>
-          <h2 id="payments-title" className="section-title">Payments</h2>
+          <h2 id="payments-title" className="visually-hidden">Payments</h2>
           <p className="section-desc">Pay customers and collectors by bank transfer, UPI or cash, then record it here. The app doesn&apos;t send money itself.</p>
         </div>
       </div>
@@ -861,7 +867,7 @@ function PaymentsTab({ payouts, loaded, onPaid }) {
           {shownPayments.map((p) => {
             const paid = p.payment_status === "completed";
             return (
-              <tr key={p.purchase_id}>
+              <tr key={p.purchase_id} className={changed === p.purchase_id ? "row-changed" : ""}>
                 <td>
                   <span className="cell-primary">{p.item_name || "—"}</span>
                   <span className="cell-sub">{p.customer_name || "Customer"}{p.accepted_at ? `, accepted ${fmtDate(p.accepted_at)}` : ""}</span>
@@ -908,7 +914,7 @@ function PaymentsTab({ payouts, loaded, onPaid }) {
           {shownIncentives.map((i) => {
             const paid = i.incentive_status === "paid";
             return (
-              <tr key={i.incentive_id}>
+              <tr key={i.incentive_id} className={changed === i.incentive_id ? "row-changed" : ""}>
                 <td>
                   <span className="cell-primary">{i.collector_name || "—"}</span>
                   <span className="cell-sub">Pickup of {i.item_name || "an item"}, {fmtDate(i.recorded_at)}</span>
@@ -925,8 +931,10 @@ function PaymentsTab({ payouts, loaded, onPaid }) {
         </tbody>
       </TableFrame>
 
-      {paying && <RecordPaymentDialog payment={paying} onClose={() => setPaying(null)} onDone={onPaid} />}
-      {payingIncentive && <RecordIncentiveDialog incentive={payingIncentive} onClose={() => setPayingIncentive(null)} onDone={onPaid} />}
+      {paying && <RecordPaymentDialog payment={paying} onClose={() => setPaying(null)}
+        onDone={() => { setChanged(paying.purchase_id); onPaid(); }} />}
+      {payingIncentive && <RecordIncentiveDialog incentive={payingIncentive} onClose={() => setPayingIncentive(null)}
+        onDone={() => { setChanged(payingIncentive.incentive_id); onPaid(); }} />}
     </section>
   );
 }
@@ -1024,7 +1032,7 @@ function EmployeesTab({ employees, offers, loaded, onEmployeeAdded }) {
     <section className="section" aria-labelledby="collectors-title">
       <div className="section-head">
         <div>
-          <h2 id="collectors-title" className="section-title">Collectors</h2>
+          <h2 id="collectors-title" className="visually-hidden">Collectors</h2>
           <p className="section-desc">Field staff who pick up items for your organisation. Only active collectors can be assigned.</p>
         </div>
         {addButton}
@@ -1151,6 +1159,7 @@ export default function OrgAdminDashboard({ activeTab = "overview", onNavigate }
 
       {profile && verificationStatus !== "verified" && (
         <div className={`banner ${verificationStatus === "suspended" ? "banner-error" : "banner-warning"}`} role="status">
+          <ToneIcon tone={verificationStatus === "suspended" ? "error" : "warning"} />
           <p className="banner-text">
             {verificationStatus === "suspended"
               ? "Your organisation is suspended, so your rules can't make offers. Contact the platform administrator to reactivate it."
